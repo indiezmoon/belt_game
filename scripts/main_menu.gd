@@ -81,7 +81,7 @@ func _build_ui() -> void:
 	top_bar.add_child(header_status_lbl)
 
 	var reroll_btn := Button.new()
-	reroll_btn.text = "🎲 Re-Assign Boss Stages"
+	reroll_btn.text = "[Re-Roll] Boss Stages"
 	reroll_btn.tooltip_text = "Randomly re-assign all non-team normal characters as Boss NPCs across Seoul's 25 districts"
 	reroll_btn.pressed.connect(func() -> void:
 		GameState.reroll_boss_stages()
@@ -89,7 +89,7 @@ func _build_ui() -> void:
 	top_bar.add_child(reroll_btn)
 
 	var redraft_btn := Button.new()
-	redraft_btn.text = "🔄 New Campaign Draft"
+	redraft_btn.text = "[Reset] New Campaign Draft"
 	redraft_btn.pressed.connect(func() -> void:
 		GameState.start_new_draft_default()
 	)
@@ -203,7 +203,7 @@ func _build_ui() -> void:
 	bp_panel.add_child(bp_v)
 
 	var bp_title := Label.new()
-	bp_title.text = "🛠 BLUEPRINT WORKSHOP (청사진 제작)"
+	bp_title.text = "★ BLUEPRINT WORKSHOP (청사진 제작)"
 	bp_title.add_theme_font_size_override("font_size", 14)
 	bp_title.add_theme_color_override("font_color", Color(0.45, 0.90, 1.0))
 	bp_v.add_child(bp_title)
@@ -252,7 +252,7 @@ func _build_ui() -> void:
 	stage_v.add_child(st_hdr)
 
 	var st_lbl := Label.new()
-	st_lbl.text = "🗺 SEOUL 25 DISTRICTS"
+	st_lbl.text = "★ SEOUL 25 DISTRICTS (서울 25개 구)"
 	st_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	st_lbl.add_theme_font_size_override("font_size", 14)
 	st_lbl.add_theme_color_override("font_color", Color(1.0, 0.86, 0.42))
@@ -419,7 +419,7 @@ func _refresh_slots() -> void:
 
 			var tag := Label.new()
 			if is_bp:
-				tag.text = "BP ⚡%d | %.1fs" % [int(spec["cost"]), float(spec["cooldown"])]
+				tag.text = "BP EN %d | %.1fs" % [int(spec["cost"]), float(spec["cooldown"])]
 				tag.add_theme_color_override("font_color", Color(0.45, 0.92, 1.0))
 			else:
 				tag.text = "HERO HP%d ATK%d" % [int(spec["hp"]), int(spec["atk"])]
@@ -525,10 +525,10 @@ func _refresh_roster() -> void:
 			st.text = "★ SEOUL BOSS"
 			st.add_theme_color_override("font_color", Color(1.0, 0.58, 0.46))
 		elif bool(spec["is_produced_blueprint"]):
-			st.text = "BP 20%% ⚡%d" % int(spec["cost"])
+			st.text = "BP 20%% EN %d" % int(spec["cost"])
 			st.add_theme_color_override("font_color", Color(0.42, 0.92, 1.0))
 		elif is_bp:
-			st.text = "BP ⚡%d (%.1fs)" % [int(spec["cost"]), float(spec["cooldown"])]
+			st.text = "BP EN %d (%.1fs)" % [int(spec["cost"]), float(spec["cooldown"])]
 			st.add_theme_color_override("font_color", Color(0.42, 0.92, 1.0))
 		else:
 			st.text = "HERO (100%)"
@@ -591,7 +591,7 @@ func _refresh_workshop() -> void:
 		workshop_produce_btn.text = "✓ Blueprint Already Produced (In Roster)"
 	else:
 		workshop_produce_btn.disabled = false
-		workshop_produce_btn.text = "🛠 Produce 20% Blueprint Unit"
+		workshop_produce_btn.text = "★ Produce 20% Blueprint Unit (청사진 제작)"
 
 
 func _on_produce_blueprint_pressed() -> void:
@@ -654,7 +654,7 @@ func _refresh_stage_preview() -> void:
 		var bspec: Dictionary = GameState.characters[boss_id]
 		stage_boss_portrait.visible = true
 		stage_boss_portrait.texture = SpriteFactory.load_texture_safe(String(bspec["profile_path"]))
-		stage_boss_lbl.text = "★ BOSS NPC: %s (HP %d / ATK %d)\n💡 Destroy Enemy Tower WITHOUT killing %s to recruit them to your team!" % [
+		stage_boss_lbl.text = "★ BOSS NPC: %s (HP %d / ATK %d)\n※ Destroy Enemy Tower WITHOUT killing %s to recruit them to your team!" % [
 			String(bspec["name"]),
 			int(round(float(bspec["hp"]) * (1.35 + float(GameState.current_stage_num) * 0.04))),
 			int(bspec["atk"]),
@@ -675,7 +675,7 @@ func _refresh_stage_preview() -> void:
 	if filled == 0:
 		start_battle_btn.text = "Select at least 1 character in the 8 slots!"
 	else:
-		start_battle_btn.text = "⚔ START BATTLE — Stage %02d %s (%d/8 Slots)" % [
+		start_battle_btn.text = "▶ START BATTLE — Stage %02d %s (%d/8 Slots)" % [
 			int(d["stage"]),
 			String(d["ko"]),
 			filled,

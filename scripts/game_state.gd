@@ -124,6 +124,30 @@ func _setup_korean_font() -> void:
 					break
 	if ui_font != null:
 		ThemeDB.fallback_font = ui_font
+		var def_theme := ThemeDB.get_default_theme()
+		if def_theme != null:
+			var old_def := def_theme.default_font
+			if old_def != null and old_def != ui_font and old_def is FontFile:
+				var old_ff := old_def as FontFile
+				if not old_ff.fallbacks.has(ui_font):
+					old_ff.fallbacks.append(ui_font)
+			def_theme.default_font = ui_font
+
+		var bold_var := FontVariation.new()
+		bold_var.base_font = ui_font
+		bold_var.variation_embolden = 0.45
+
+		var app_theme := Theme.new()
+		app_theme.default_font = ui_font
+		for ctrl_type in ["Label", "Button", "CheckBox", "LineEdit", "ProgressBar", "RichTextLabel"]:
+			app_theme.set_font("font", ctrl_type, ui_font)
+		app_theme.set_font("normal_font", "RichTextLabel", ui_font)
+		app_theme.set_font("bold_font", "RichTextLabel", bold_var)
+		app_theme.set_font("italics_font", "RichTextLabel", ui_font)
+		app_theme.set_font("bold_italics_font", "RichTextLabel", bold_var)
+		app_theme.set_font("mono_font", "RichTextLabel", ui_font)
+		if get_tree() != null and get_tree().root != null:
+			get_tree().root.theme = app_theme
 
 
 func _compute_power(hp: int, atk: int, def_val: int) -> int:

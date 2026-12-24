@@ -290,7 +290,7 @@ func _build_hud() -> void:
 	row2.add_child(cam_left_btn)
 
 	cam_follow_btn = Button.new()
-	cam_follow_btn.text = "🎯 Follow"
+	cam_follow_btn.text = "[Follow]"
 	cam_follow_btn.add_theme_font_size_override("font_size", 12)
 	cam_follow_btn.pressed.connect(func() -> void:
 		camera_follow_leader = true
@@ -311,7 +311,7 @@ func _build_hud() -> void:
 	row2.add_child(cam_right_btn)
 
 	var retreat_btn := Button.new()
-	retreat_btn.text = "🏳 Map"
+	retreat_btn.text = "[Map]"
 	retreat_btn.add_theme_font_size_override("font_size", 12)
 	retreat_btn.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
@@ -412,7 +412,7 @@ func _build_hud() -> void:
 
 			var role_l := Label.new()
 			if bool(spec["is_blueprint"]):
-				role_l.text = "⚡%d | %.1fs CD" % [int(spec["cost"]), float(spec["cooldown"])]
+				role_l.text = "EN %d | %.1fs CD" % [int(spec["cost"]), float(spec["cooldown"])]
 				role_l.add_theme_color_override("font_color", Color(0.44, 0.92, 1.0))
 			else:
 				role_l.text = "HERO (100%)"
@@ -461,7 +461,7 @@ func _build_touch_controls(root: Control) -> void:
 
 	# Attack & Cycle Leader buttons on bottom-right above the 8-slot bar
 	var atk_btn := Button.new()
-	atk_btn.text = "⚔ ATTACK\n(Space)"
+	atk_btn.text = "ATTACK\n(Space)"
 	atk_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	atk_btn.offset_left = -132
 	atk_btn.offset_right = -18
@@ -531,7 +531,7 @@ func _on_ingame_slot_pressed(slot_idx: int) -> void:
 		var spawn_y := clampf(TOWER_Y + randf_range(-82.0, 82.0), FighterUnit.BELT_Y_MIN, FighterUnit.BELT_Y_MAX)
 		var bp_unit := _instantiate_fighter(spec, true, false, 1.0, Vector2(ALLY_TOWER_X + 65.0, spawn_y))
 		bp_unit.slot_index = slot_idx
-		spawn_floating_text(bp_unit.position + Vector2(0, -95), "-⚡%d" % cost, Color(0.42, 0.92, 1.0))
+		spawn_floating_text(bp_unit.position + Vector2(0, -95), "-EN %d" % cost, Color(0.42, 0.92, 1.0))
 		if controlled_unit == null or not is_instance_valid(controlled_unit) or not controlled_unit.is_alive:
 			_set_controlled_unit(bp_unit)
 	else:
@@ -677,7 +677,7 @@ func _on_unit_died(unit: FighterUnit, _killer: FighterUnit) -> void:
 		# Enemy killed -> energy is filled proportionally to their power!
 		var energy_gain := maxf(5.0, round(float(unit.power) * ENERGY_PER_POWER))
 		energy = minf(MAX_ENERGY, energy + energy_gain)
-		spawn_floating_text(unit.position + Vector2(0, -82), "+⚡%d ENERGY (PWR %d)" % [int(energy_gain), unit.power], Color(0.32, 0.98, 1.0))
+		spawn_floating_text(unit.position + Vector2(0, -82), "+%d ENERGY (PWR %d)" % [int(energy_gain), unit.power], Color(0.32, 0.98, 1.0))
 
 
 func _on_unit_hit_tower(is_enemy_tower: bool, damage: int) -> void:
@@ -713,12 +713,12 @@ func spawn_floating_text(world_pos: Vector2, txt: String, col: Color) -> void:
 
 func _update_hud() -> void:
 	ally_hp_bar.value = ally_tower_hp
-	ally_hp_lbl.text = "🏰 Allied Tower: %d / %d" % [ally_tower_hp, ally_tower_max_hp]
+	ally_hp_lbl.text = "★ Allied Tower: %d / %d" % [ally_tower_hp, ally_tower_max_hp]
 	enemy_hp_bar.value = enemy_tower_hp
-	enemy_hp_lbl.text = "🏯 Enemy Tower: %d / %d" % [enemy_tower_hp, enemy_tower_max_hp]
+	enemy_hp_lbl.text = "★ Enemy Tower: %d / %d" % [enemy_tower_hp, enemy_tower_max_hp]
 
 	energy_bar.value = energy
-	energy_lbl.text = "⚡ Energy: %d / %d" % [int(energy), int(MAX_ENERGY)]
+	energy_lbl.text = "★ Energy: %d / %d" % [int(energy), int(MAX_ENERGY)]
 
 	if has_stage_boss:
 		var bname: String = String(GameState.characters[stage_boss_id]["name"])
@@ -730,20 +730,20 @@ func _update_hud() -> void:
 			]
 			boss_banner_lbl.add_theme_color_override("font_color", Color(0.45, 1.0, 0.62))
 		else:
-			boss_banner_lbl.text = "✖ BOSS DEFEATED (%s) — Destroy Enemy Tower to win (Replay stage to spare & recruit)" % bname
+			boss_banner_lbl.text = "× BOSS DEFEATED (%s) — Destroy Enemy Tower to win (Replay stage to spare & recruit)" % bname
 			boss_banner_lbl.add_theme_color_override("font_color", Color(1.0, 0.52, 0.48))
 	else:
 		boss_banner_lbl.text = "Destroy the Enemy Tower to liberate %s!" % String(district["ko"])
 		boss_banner_lbl.add_theme_color_override("font_color", Color(0.78, 0.86, 0.96))
 
 	if ally_tactic == FighterUnit.Tactic.FREE_FIGHT:
-		tactic_btn.text = "AI: ⚔ Free Fight (T)"
+		tactic_btn.text = "AI: Free Fight (T)"
 		tactic_btn.add_theme_stylebox_override("normal", _make_style(Color(0.20, 0.24, 0.32), Color(0.46, 0.58, 0.78), 6, 1))
 	else:
-		tactic_btn.text = "AI: 🏰 Rush Tower & Spare Boss! (T)"
+		tactic_btn.text = "AI: Rush Tower & Spare Boss! (T)"
 		tactic_btn.add_theme_stylebox_override("normal", _make_style(Color(0.16, 0.36, 0.24), Color(0.38, 0.98, 0.58), 6, 2))
 
-	control_mode_btn.text = "🎮 Manual Leader" if manual_control_enabled else "🤖 Full Auto AI"
+	control_mode_btn.text = "[Manual Leader]" if manual_control_enabled else "[Full Auto AI]"
 	cam_follow_btn.modulate = Color(0.55, 1.0, 0.68) if camera_follow_leader else Color(0.85, 0.85, 0.85)
 
 	# Update 8 In-Game Character Buttons
@@ -765,19 +765,19 @@ func _update_hud() -> void:
 			var ready := (cd_rem <= 0.0) and (energy >= float(cost))
 			btn.disabled = not ready
 			if cd_rem > 0.0:
-				st_lbl.text = "⏳ Cooldown %.1fs" % cd_rem
+				st_lbl.text = "CD %.1fs" % cd_rem
 				st_lbl.add_theme_color_override("font_color", Color(1.0, 0.76, 0.38))
 			elif energy < float(cost):
-				st_lbl.text = "Need ⚡%d" % cost
+				st_lbl.text = "Need EN %d" % cost
 				st_lbl.add_theme_color_override("font_color", Color(1.0, 0.48, 0.48))
 			else:
-				st_lbl.text = "✓ SPAWN (⚡%d)" % cost
+				st_lbl.text = "✓ SPAWN (EN %d)" % cost
 				st_lbl.add_theme_color_override("font_color", Color(0.42, 1.0, 0.62))
 		else:
 			cd_bar.value = 0.0
 			if not slot_hero_deployed[i]:
 				btn.disabled = false
-				st_lbl.text = "⚔ DEPLOY HERO"
+				st_lbl.text = "▶ DEPLOY HERO"
 				st_lbl.add_theme_color_override("font_color", Color(1.0, 0.88, 0.42))
 			else:
 				var hero := slot_hero_ref[i]
@@ -791,7 +791,7 @@ func _update_hud() -> void:
 						st_lbl.add_theme_color_override("font_color", Color(0.76, 0.90, 1.0))
 				else:
 					btn.disabled = true
-					st_lbl.text = "✖ FALLEN"
+					st_lbl.text = "× FALLEN"
 					st_lbl.add_theme_color_override("font_color", Color(0.62, 0.40, 0.42))
 
 
@@ -833,10 +833,10 @@ func _finish_battle(victory: bool) -> void:
 	h_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	h_lbl.add_theme_font_size_override("font_size", 24)
 	if victory:
-		h_lbl.text = "🎉 STAGE %02d (%s) LIBERATED!" % [stage_num, String(district["ko"])]
+		h_lbl.text = "★ STAGE %02d (%s) LIBERATED!" % [stage_num, String(district["ko"])]
 		h_lbl.add_theme_color_override("font_color", Color(1.0, 0.90, 0.44))
 	else:
-		h_lbl.text = "💥 ALLIED TOWER DESTROYED"
+		h_lbl.text = "× ALLIED TOWER DESTROYED"
 		h_lbl.add_theme_color_override("font_color", Color(1.0, 0.46, 0.46))
 	vb.add_child(h_lbl)
 
@@ -882,7 +882,7 @@ func _finish_battle(victory: bool) -> void:
 	vb.add_child(btn_h)
 
 	var menu_btn := Button.new()
-	menu_btn.text = "🗺 Return to Seoul Main Screen"
+	menu_btn.text = "◀ Return to Seoul Main Screen"
 	menu_btn.custom_minimum_size = Vector2(220, 42)
 	menu_btn.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
@@ -890,7 +890,7 @@ func _finish_battle(victory: bool) -> void:
 	btn_h.add_child(menu_btn)
 
 	var retry_btn := Button.new()
-	retry_btn.text = "🔄 Replay Stage" if not victory else "▶ Next District"
+	retry_btn.text = "▶ Replay Stage" if not victory else "▶ Next District"
 	retry_btn.custom_minimum_size = Vector2(160, 42)
 	retry_btn.pressed.connect(func() -> void:
 		if victory and stage_num < 25:

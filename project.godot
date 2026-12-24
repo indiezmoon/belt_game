@@ -26,6 +26,10 @@ window/size/viewport_height=720
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[gui]
+
+theme/custom_font="res://assets/fonts/korean_font.ttc"
+
 [physics]
 
 3d/physics_engine="Jolt Physics"

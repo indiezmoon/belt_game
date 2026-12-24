@@ -421,7 +421,7 @@ func _draw() -> void:
 		fill_col = Color(0.32, 0.88, 1.0)
 	draw_rect(Rect2(-bar_w * 0.5 + 1.0, bar_y + 1.0, (bar_w - 2.0) * ratio, bar_h - 2.0), fill_col, true)
 
-	var fnt: Font = ThemeDB.fallback_font
+	var fnt: Font = ThemeDB.get_default_theme().default_font
 	if fnt != null:
 		if is_boss:
 			var btxt := "★ BOSS: %s (SPARE!)" % unit_name
