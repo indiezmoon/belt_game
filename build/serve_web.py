@@ -28,6 +28,6 @@ class GodotWebHandler(http.server.SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     os.chdir(WEB_DIR)
     handler = functools.partial(GodotWebHandler, directory=WEB_DIR)
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), handler)
-    print(f"Serving Seoul 25 Districts Belt-Scroll TD at http://localhost:{PORT}/", flush=True)
+    server = http.server.ThreadingHTTPServer(("0.0.0.0", PORT), handler)
+    print(f"Serving Seoul 25 Districts Belt-Scroll TD on 0.0.0.0:{PORT} (http://localhost:{PORT}/)", flush=True)
     server.serve_forever()

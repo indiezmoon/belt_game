@@ -10,6 +10,7 @@ extends Node
 ## - Boss capture: destroying enemy tower without killing the stage boss recruits them to player's team!
 
 signal state_changed
+signal layout_changed(is_portrait: bool)
 
 const SAVE_PATH := "user://seoul_belt_td_save_v1.json"
 const MAX_SLOTS := 8
@@ -97,6 +98,8 @@ var stage_progress: Dictionary = {}
 # Currently chosen stage (1..25) before battle starts
 var current_stage_num: int = 1
 var ui_font: Font = null
+var is_portrait: bool = false
+var _last_win_size := Vector2i.ZERO
 
 
 func _ready() -> void:
@@ -104,6 +107,36 @@ func _ready() -> void:
 	_build_base_catalog()
 	if not load_game():
 		start_new_draft_default()
+	apply_responsive_viewport(true)
+
+
+func _process(_delta: float) -> void:
+	var win := DisplayServer.window_get_size()
+	if win != _last_win_size and win.x > 0 and win.y > 0:
+		apply_responsive_viewport(false)
+
+
+func apply_responsive_viewport(force_emit: bool = false) -> void:
+	var win := DisplayServer.window_get_size()
+	if win.x <= 0 or win.y <= 0:
+		return
+	_last_win_size = win
+	var new_portrait := win.y > win.x
+	var target_scale := Vector2i(540, 960) if new_portrait else Vector2i(960, 540)
+	var root_win := get_tree().root
+	if root_win != null and root_win.content_scale_size != target_scale:
+		root_win.content_scale_size = target_scale
+	if force_emit or new_portrait != is_portrait:
+		is_portrait = new_portrait
+		layout_changed.emit(is_portrait)
+
+
+func toggle_fullscreen() -> void:
+	var mode := DisplayServer.window_get_mode()
+	if mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
 
 
 func _setup_korean_font() -> void:
