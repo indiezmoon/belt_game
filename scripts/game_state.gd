@@ -15,28 +15,51 @@ signal layout_changed(is_portrait: bool)
 const SAVE_PATH := "user://seoul_belt_td_save_v1.json"
 const MAX_SLOTS := 8
 const BLUEPRINT_STAT_RATIO := 0.20
+const REF_HEIGHT_CM := 170.0
+const MAX_CHAR_LEVEL := 30
+const BASE_UPGRADE_XP_COST := 100
+const UPGRADE_XP_STEP := 60
 
-# All 18 Normal Characters in charactors/
-const NORMAL_SPECS := [
-	{"id": "norm_01", "folder": "01_헨리크_린드스트림", "name": "헨리크 린드스트림", "role": "Tactician", "hp": 620, "atk": 68, "def": 14, "speed": 150.0, "range": 74.0, "interval": 0.82},
-	{"id": "norm_02", "folder": "02_아는_쁘라세르트", "name": "아는 쁘라세르트", "role": "Striker", "hp": 580, "atk": 78, "def": 12, "speed": 168.0, "range": 68.0, "interval": 0.72},
-	{"id": "norm_03", "folder": "03_시티_누르할리자", "name": "시티 누르할리자", "role": "Guardian", "hp": 660, "atk": 62, "def": 16, "speed": 152.0, "range": 72.0, "interval": 0.80},
-	{"id": "norm_04", "folder": "04_라파엘_멘도사", "name": "라파엘 멘도사", "role": "Brawler", "hp": 640, "atk": 72, "def": 13, "speed": 158.0, "range": 70.0, "interval": 0.78},
-	{"id": "norm_05", "folder": "05_데이비드_윌슨", "name": "데이비드 윌슨", "role": "Vanguard", "hp": 700, "atk": 66, "def": 17, "speed": 148.0, "range": 72.0, "interval": 0.84},
-	{"id": "norm_06", "folder": "06_리나", "name": "리나", "role": "Sprinter", "hp": 490, "atk": 74, "def": 9, "speed": 192.0, "range": 64.0, "interval": 0.64},
-	{"id": "norm_07", "folder": "07_마이크_브라운", "name": "마이크 브라운", "role": "Enforcer", "hp": 740, "atk": 70, "def": 18, "speed": 145.0, "range": 74.0, "interval": 0.85},
-	{"id": "norm_08", "folder": "08_타카하시_유이", "name": "타카하시 유이", "role": "Duelist", "hp": 540, "atk": 76, "def": 11, "speed": 180.0, "range": 68.0, "interval": 0.68},
-	{"id": "norm_09", "folder": "09_바트바야르", "name": "바트바야르", "role": "Juggernaut", "hp": 860, "atk": 80, "def": 22, "speed": 132.0, "range": 76.0, "interval": 0.96},
-	{"id": "norm_10", "folder": "10_노준혁", "name": "노준혁", "role": "Skirmisher", "hp": 550, "atk": 72, "def": 11, "speed": 176.0, "range": 68.0, "interval": 0.70},
-	{"id": "norm_11", "folder": "11_서예슬", "name": "서예슬", "role": "Ranger", "hp": 560, "atk": 74, "def": 12, "speed": 170.0, "range": 82.0, "interval": 0.74},
-	{"id": "norm_12", "folder": "12_배준호", "name": "배준호", "role": "Berserker", "hp": 680, "atk": 86, "def": 12, "speed": 162.0, "range": 72.0, "interval": 0.76},
-	{"id": "norm_13", "folder": "13_차유나린", "name": "차유나린", "role": "Assassin", "hp": 530, "atk": 84, "def": 10, "speed": 188.0, "range": 68.0, "interval": 0.66},
-	{"id": "norm_14", "folder": "14_구도현", "name": "구도현", "role": "Runner", "hp": 570, "atk": 70, "def": 12, "speed": 178.0, "range": 70.0, "interval": 0.72},
-	{"id": "norm_15", "folder": "15_임채원", "name": "임채원", "role": "Fighter", "hp": 610, "atk": 80, "def": 13, "speed": 182.0, "range": 70.0, "interval": 0.68},
-	{"id": "norm_16", "folder": "16_황석진", "name": "황석진", "role": "Commander", "hp": 720, "atk": 75, "def": 19, "speed": 144.0, "range": 76.0, "interval": 0.84},
-	{"id": "norm_17", "folder": "17_신이영", "name": "신이영", "role": "Specialist", "hp": 600, "atk": 77, "def": 14, "speed": 166.0, "range": 78.0, "interval": 0.74},
-	{"id": "norm_18", "folder": "18_오태식", "name": "오태식", "role": "Grandmaster", "hp": 780, "atk": 88, "def": 20, "speed": 142.0, "range": 78.0, "interval": 0.82},
-]
+# Official P001..P180 + extra/ playable normal specs are loaded from PCharacterCatalog.SPECS
+const NORMAL_SPECS := []
+
+const LEGACY_ID_MIGRATION := {
+	"norm_01": "p145",
+	"norm_02": "p146",
+	"norm_03": "p147",
+	"norm_04": "p148",
+	"norm_05": "p149",
+	"norm_06": "p150",
+	"norm_07": "p151",
+	"norm_08": "p152",
+	"norm_09": "p153",
+	"norm_10": "p154",
+	"norm_11": "p155",
+	"norm_12": "p156",
+	"norm_13": "p157",
+	"norm_14": "p158",
+	"norm_15": "p159",
+	"norm_16": "p160",
+	"norm_17": "p161",
+	"norm_18": "p162",
+	"norm_19": "ext_19",
+	"norm_20": "ext_20",
+	"norm_21": "ext_21",
+	"norm_22": "p112",
+	"norm_23": "ext_23",
+	"norm_24": "ext_24",
+	"norm_25": "ext_25",
+	"norm_26": "ext_26",
+	"norm_27": "ext_27",
+	"norm_28": "ext_28",
+	"norm_29": "ext_29",
+	"norm_30": "ext_30",
+	"norm_32": "ext_32",
+	"norm_33": "ext_33",
+	"norm_34": "ext_34",
+	"norm_35": "ext_35",
+	"norm_36": "ext_36",
+}
 
 # Base 10 Animal Blueprint Characters in charactors/blueprints/
 const BASE_BLUEPRINT_SPECS := [
@@ -81,6 +104,8 @@ const SEOUL_DISTRICTS := [
 	{"stage": 25, "slug": "gangdong", "ko": "강동구", "en": "Gangdong-gu", "landmark": "암사동 선사유적 · 고덕대교"},
 ]
 
+# Combined list of all normal specs (original 18 + unzipped P001..P180)
+var all_normal_specs: Array = []
 # Catalog of all definitions keyed by id
 var characters: Dictionary = {}
 # Array of size 8 ("" for empty slot, or character id)
@@ -97,6 +122,14 @@ var stage_boss_map: Dictionary = {}
 var stage_progress: Dictionary = {}
 # Currently chosen stage (1..25) before battle starts
 var current_stage_num: int = 1
+# Player XP earned from winning battles (used to level up normal characters)
+var player_xp: int = 0
+# Map normal_char_id (String) -> level (int, 1..MAX_CHAR_LEVEL)
+var character_levels: Dictionary = {}
+# Optional one-shot tab index when returning to MainMenu (e.g. jump straight to Level-Up tab)
+var pending_menu_tab: int = -1
+# Option: enable automatic movement and attacking for normal (hero) characters
+var normal_auto_move_attack: bool = false
 var ui_font: Font = null
 var is_portrait: bool = false
 var _last_win_size := Vector2i.ZERO
@@ -137,6 +170,21 @@ func toggle_fullscreen() -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
+func set_normal_auto_move_attack(enabled: bool) -> void:
+	if normal_auto_move_attack == enabled:
+		return
+	normal_auto_move_attack = enabled
+	save_game()
+	state_changed.emit()
+
+
+func toggle_normal_auto_move_attack() -> bool:
+	normal_auto_move_attack = not normal_auto_move_attack
+	save_game()
+	state_changed.emit()
+	return normal_auto_move_attack
 
 
 func _setup_korean_font() -> void:
@@ -187,29 +235,50 @@ func _compute_power(hp: int, atk: int, def_val: int) -> int:
 	return maxi(8, int(round(hp * 0.08 + atk * 1.15 + def_val * 1.2)))
 
 
+func get_total_normal_count() -> int:
+	return all_normal_specs.size()
+
+
 func _build_base_catalog() -> void:
 	characters.clear()
-	for spec in NORMAL_SPECS:
+	all_normal_specs.clear()
+	all_normal_specs.append_array(NORMAL_SPECS)
+	all_normal_specs.append_array(PCharacterCatalog.SPECS)
+
+	for spec in all_normal_specs:
 		var cid: String = spec["id"]
 		var folder: String = spec["folder"]
 		var base_dir := "res://charactors/" + folder
-		var pwr := _compute_power(int(spec["hp"]), int(spec["atk"]), int(spec["def"]))
+		var b_hp := int(spec["hp"])
+		var b_atk := int(spec["atk"])
+		var b_def := int(spec["def"])
+		var b_spd := float(spec["speed"])
+		var b_int := float(spec["interval"])
+		var pwr := _compute_power(b_hp, b_atk, b_def)
 		characters[cid] = {
 			"id": cid,
 			"name": spec["name"],
 			"role": spec["role"],
+			"height_cm": float(spec.get("height_cm", REF_HEIGHT_CM)),
+			"weight_kg": float(spec.get("weight_kg", 65.0)),
 			"is_blueprint": false,
 			"is_produced_blueprint": false,
 			"source_normal_id": "",
 			"folder": folder,
 			"profile_path": base_dir + "/profile.png",
 			"atlas_path": base_dir + "/atlas.png",
-			"hp": int(spec["hp"]),
-			"atk": int(spec["atk"]),
-			"def": int(spec["def"]),
-			"speed": float(spec["speed"]),
+			"level": 1,
+			"base_hp": b_hp,
+			"base_atk": b_atk,
+			"base_def": b_def,
+			"base_speed": b_spd,
+			"base_interval": b_int,
+			"hp": b_hp,
+			"atk": b_atk,
+			"def": b_def,
+			"speed": b_spd,
 			"range": float(spec["range"]),
-			"interval": float(spec["interval"]),
+			"interval": b_int,
 			"cost": 0,
 			"cooldown": 0.0,
 			"power": pwr,
@@ -224,6 +293,8 @@ func _build_base_catalog() -> void:
 			"id": cid,
 			"name": spec["name"],
 			"role": spec["role"],
+			"height_cm": REF_HEIGHT_CM,
+			"weight_kg": 40.0,
 			"is_blueprint": true,
 			"is_produced_blueprint": false,
 			"source_normal_id": "",
@@ -254,12 +325,14 @@ func _register_produced_blueprint_entry(norm_id: String, write_disk_meta: bool =
 	var bp_pwr := _compute_power(bp_hp, bp_atk, bp_def)
 	var bp_cost := clampi(int(round(float(bp_pwr) * 0.75)), 14, 42)
 	var bp_cd := snappedf(clampf(2.4 + float(bp_cost) * 0.08, 2.5, 5.8), 0.1)
-	var bp_folder: String = String(orig["folder"]) + "_blueprint"
+	var bp_folder: String = String(orig["folder"]).replace("/", "_") + "_blueprint"
 
 	characters[bp_id] = {
 		"id": bp_id,
 		"name": String(orig["name"]) + " [청사진]",
 		"role": "BP 20% · " + String(orig["role"]),
+		"height_cm": float(orig.get("height_cm", REF_HEIGHT_CM)),
+		"weight_kg": float(orig.get("weight_kg", 65.0)),
 		"is_blueprint": true,
 		"is_produced_blueprint": true,
 		"source_normal_id": norm_id,
@@ -288,9 +361,105 @@ func _register_produced_blueprint_entry(norm_id: String, write_disk_meta: bool =
 	return bp_id
 
 
+func get_character_level(cid: String) -> int:
+	if not characters.has(cid) or bool(characters[cid]["is_blueprint"]):
+		return 1
+	return clampi(int(character_levels.get(cid, 1)), 1, MAX_CHAR_LEVEL)
+
+
+func get_upgrade_xp_cost(cid: String) -> int:
+	var lvl := get_character_level(cid)
+	if lvl >= MAX_CHAR_LEVEL:
+		return 0
+	return BASE_UPGRADE_XP_COST + (lvl - 1) * UPGRADE_XP_STEP
+
+
+func get_stats_at_level(cid: String, lvl: int) -> Dictionary:
+	if not characters.has(cid):
+		return {}
+	var c: Dictionary = characters[cid]
+	var clamped_lvl := clampi(lvl, 1, MAX_CHAR_LEVEL)
+	var g := clamped_lvl - 1
+	var b_hp := int(c.get("base_hp", c["hp"]))
+	var b_atk := int(c.get("base_atk", c["atk"]))
+	var b_def := int(c.get("base_def", c["def"]))
+	var b_spd := float(c.get("base_speed", c["speed"]))
+	var b_int := float(c.get("base_interval", c["interval"]))
+
+	var new_hp := maxi(1, int(round(float(b_hp) * (1.0 + float(g) * 0.10))))
+	var new_atk := maxi(1, int(round(float(b_atk) * (1.0 + float(g) * 0.08))))
+	var new_def := b_def + int(floor(float(g) * 1.2))
+	var new_spd := snappedf(minf(240.0, b_spd * (1.0 + float(g) * 0.015)), 0.1)
+	var new_int := snappedf(maxf(0.42, b_int * pow(0.985, float(g))), 0.02)
+	var new_pwr := _compute_power(new_hp, new_atk, new_def)
+	return {
+		"level": clamped_lvl,
+		"hp": new_hp,
+		"atk": new_atk,
+		"def": new_def,
+		"speed": new_spd,
+		"interval": new_int,
+		"power": new_pwr,
+	}
+
+
+func _apply_character_level_stats(cid: String) -> void:
+	if not characters.has(cid) or bool(characters[cid]["is_blueprint"]):
+		return
+	var lvl := get_character_level(cid)
+	var st := get_stats_at_level(cid, lvl)
+	var c: Dictionary = characters[cid]
+	c["level"] = lvl
+	c["hp"] = int(st["hp"])
+	c["atk"] = int(st["atk"])
+	c["def"] = int(st["def"])
+	c["speed"] = float(st["speed"])
+	c["interval"] = float(st["interval"])
+	c["power"] = int(st["power"])
+	characters[cid] = c
+	if produced_blueprints.has(cid):
+		_register_produced_blueprint_entry(cid, false)
+
+
+func _apply_all_character_levels() -> void:
+	for k in character_levels.keys():
+		var cid := String(k)
+		if characters.has(cid) and not bool(characters[cid]["is_blueprint"]):
+			_apply_character_level_stats(cid)
+
+
+func can_upgrade_character(cid: String) -> bool:
+	if not characters.has(cid):
+		return false
+	if bool(characters[cid]["is_blueprint"]):
+		return false
+	if not owned_normals.has(cid):
+		return false
+	var lvl := get_character_level(cid)
+	if lvl >= MAX_CHAR_LEVEL:
+		return false
+	return player_xp >= get_upgrade_xp_cost(cid)
+
+
+func upgrade_normal_character(cid: String) -> Dictionary:
+	if not can_upgrade_character(cid):
+		return {"ok": false}
+	var old_lvl := get_character_level(cid)
+	var cost := get_upgrade_xp_cost(cid)
+	player_xp = maxi(0, player_xp - cost)
+	var new_lvl := old_lvl + 1
+	character_levels[cid] = new_lvl
+	_apply_character_level_stats(cid)
+	save_game()
+	state_changed.emit()
+	return {"ok": true, "new_level": new_lvl, "xp_spent": cost}
+
+
 func start_new_draft_default() -> void:
 	_build_base_catalog()
 	draft_open = true
+	player_xp = 0
+	character_levels.clear()
 	produced_blueprints.clear()
 	stage_progress.clear()
 	for d in SEOUL_DISTRICTS:
@@ -298,9 +467,9 @@ func start_new_draft_default() -> void:
 
 	# Default 8 slots: 3 starting normal heroes + 5 blueprint animals (player can freely edit up to 8!)
 	selected_slots = [
-		"norm_01",
-		"norm_02",
-		"norm_08",
+		"p145",
+		"p146",
+		"p152",
 		"bp_토끼",
 		"bp_여우",
 		"bp_늑대",
@@ -344,10 +513,11 @@ func _sync_draft_owned_and_bosses() -> void:
 func assign_non_selected_normals_to_random_stages() -> void:
 	stage_boss_map.clear()
 	var non_selected: Array[String] = []
-	for spec in NORMAL_SPECS:
+	for spec in all_normal_specs:
 		var nid: String = spec["id"]
 		if not owned_normals.has(nid):
 			non_selected.append(nid)
+	non_selected.shuffle()
 
 	var available_stages: Array[int] = []
 	for s in range(1, 26):
@@ -483,6 +653,7 @@ func get_district(stage_num: int) -> Dictionary:
 func record_stage_victory(stage_num: int, boss_spared_and_alive: bool) -> Dictionary:
 	draft_open = false
 	var prog: Dictionary = stage_progress.get(stage_num, {"cleared": false, "boss_recruited": false})
+	var was_cleared := bool(prog.get("cleared", false))
 	prog["cleared"] = true
 	var recruited_id := ""
 
@@ -499,19 +670,33 @@ func record_stage_victory(stage_num: int, boss_spared_and_alive: bool) -> Dictio
 					selected_slots[i] = boss_id
 					break
 
+	var base_xp := 120 + stage_num * 30
+	var first_clear_bonus := (80 + stage_num * 15) if not was_cleared else 0
+	var boss_bonus := 100 if not recruited_id.is_empty() else 0
+	var xp_gained := base_xp + first_clear_bonus + boss_bonus
+	player_xp += xp_gained
+
 	stage_progress[stage_num] = prog
 	save_game()
 	state_changed.emit()
-	return {"recruited_id": recruited_id}
+	return {
+		"recruited_id": recruited_id,
+		"xp_gained": xp_gained,
+		"base_xp": base_xp,
+		"first_clear_bonus": first_clear_bonus,
+		"boss_bonus": boss_bonus,
+		"total_xp": player_xp,
+	}
 
 
 func reroll_boss_stages() -> void:
 	# Re-assigns all unowned normal characters to fresh random stages of Seoul
 	var unowned: Array[String] = []
-	for spec in NORMAL_SPECS:
+	for spec in all_normal_specs:
 		var nid: String = spec["id"]
 		if not owned_normals.has(nid):
 			unowned.append(nid)
+	unowned.shuffle()
 	stage_boss_map.clear()
 	var stages: Array[int] = []
 	for s in range(1, 26):
@@ -532,11 +717,29 @@ func save_game() -> void:
 		"stage_boss_map": stage_boss_map,
 		"stage_progress": stage_progress,
 		"current_stage_num": current_stage_num,
+		"player_xp": player_xp,
+		"character_levels": character_levels,
+		"normal_auto_move_attack": normal_auto_move_attack,
+		"catalog_normal_count": all_normal_specs.size(),
 	}
 	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if f != null:
 		f.store_string(JSON.stringify(payload, "\t"))
 		f.close()
+
+
+func _migrate_legacy_cid(cid: String) -> String:
+	if cid.is_empty():
+		return ""
+	if cid.begins_with("bp_norm_"):
+		var base_old := cid.trim_prefix("bp_")
+		if LEGACY_ID_MIGRATION.has(base_old):
+			return "bp_" + String(LEGACY_ID_MIGRATION[base_old])
+	if LEGACY_ID_MIGRATION.has(cid):
+		return String(LEGACY_ID_MIGRATION[cid])
+	if not characters.has(cid) and characters.has("ext_" + cid):
+		return "ext_" + cid
+	return cid
 
 
 func load_game() -> bool:
@@ -557,17 +760,21 @@ func load_game() -> bool:
 
 	owned_normals.clear()
 	for v in data.get("owned_normals", []):
-		owned_normals.append(String(v))
+		var m_id := _migrate_legacy_cid(String(v))
+		if characters.has(m_id) and not owned_normals.has(m_id):
+			owned_normals.append(m_id)
 
 	produced_blueprints.clear()
 	for v in data.get("produced_blueprints", []):
-		var nid := String(v)
-		produced_blueprints.append(nid)
-		_register_produced_blueprint_entry(nid, false)
+		var nid := _migrate_legacy_cid(String(v))
+		if characters.has(nid) and not produced_blueprints.has(nid):
+			produced_blueprints.append(nid)
+			_register_produced_blueprint_entry(nid, false)
 
 	selected_slots.clear()
 	for v in data.get("selected_slots", []):
-		selected_slots.append(String(v))
+		var s_id := _migrate_legacy_cid(String(v))
+		selected_slots.append(s_id if characters.has(s_id) else "")
 	while selected_slots.size() < MAX_SLOTS:
 		selected_slots.append("")
 	if selected_slots.size() > MAX_SLOTS:
@@ -576,7 +783,9 @@ func load_game() -> bool:
 	stage_boss_map.clear()
 	var raw_bosses: Dictionary = data.get("stage_boss_map", {})
 	for k in raw_bosses.keys():
-		stage_boss_map[int(k)] = String(raw_bosses[k])
+		var b_id := _migrate_legacy_cid(String(raw_bosses[k]))
+		if characters.has(b_id):
+			stage_boss_map[int(k)] = b_id
 
 	stage_progress.clear()
 	for s in range(1, 26):
@@ -586,4 +795,20 @@ func load_game() -> bool:
 		stage_progress[int(k)] = raw_prog[k]
 
 	current_stage_num = clampi(int(data.get("current_stage_num", 1)), 1, 25)
+	player_xp = maxi(0, int(data.get("player_xp", 0)))
+	character_levels.clear()
+	var raw_levels: Dictionary = data.get("character_levels", {})
+	for k in raw_levels.keys():
+		var lid := _migrate_legacy_cid(String(k))
+		var lv := clampi(int(raw_levels[k]), 1, MAX_CHAR_LEVEL)
+		if lv > 1 and characters.has(lid) and not bool(characters[lid]["is_blueprint"]):
+			character_levels[lid] = lv
+	_apply_all_character_levels()
+	normal_auto_move_attack = bool(data.get("normal_auto_move_attack", false))
+
+	# Re-open draft & backfill empty boss stages when new unzipped characters are added to an older save
+	if int(data.get("catalog_normal_count", 18)) < all_normal_specs.size():
+		draft_open = true
+		_sync_draft_owned_and_bosses()
+		save_game()
 	return true

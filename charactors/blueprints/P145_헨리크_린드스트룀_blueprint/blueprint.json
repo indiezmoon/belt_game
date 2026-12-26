@@ -1,0 +1,22 @@
+{
+	"atk": 17,
+	"atlas_path": "res://charactors/P145_헨리크_린드스트룀/atlas.png",
+	"cooldown": 4.5,
+	"cost": 26,
+	"def": 3,
+	"folder": "P145_헨리크_린드스트룀_blueprint",
+	"height_cm": 192.0,
+	"hp": 139,
+	"id": "bp_p145",
+	"interval": 0.72,
+	"is_blueprint": true,
+	"is_produced_blueprint": true,
+	"name": "헨리크 린드스트룀 [청사진]",
+	"power": 34,
+	"profile_path": "res://charactors/P145_헨리크_린드스트룀/profile.png",
+	"range": 86.6,
+	"role": "BP 20% · Tactician",
+	"source_normal_id": "p145",
+	"speed": 178.2,
+	"weight_kg": 72.0
+}

@@ -42,6 +42,7 @@ var has_stage_boss: bool = false
 var stage_boss_id: String = ""
 
 var manual_control_enabled: bool = true
+var normal_auto_move_attack: bool = false
 var camera_follow_leader: bool = true
 var ally_tactic: int = FighterUnit.Tactic.FREE_FIGHT
 
@@ -119,6 +120,8 @@ func _ready() -> void:
 	district = GameState.get_district(stage_num)
 	stage_boss_id = String(district.get("boss_id", ""))
 	has_stage_boss = (not stage_boss_id.is_empty()) and GameState.characters.has(stage_boss_id)
+	normal_auto_move_attack = GameState.normal_auto_move_attack
+	manual_control_enabled = not normal_auto_move_attack
 
 	ally_tower_max_hp = 2600
 	ally_tower_hp = ally_tower_max_hp
@@ -436,8 +439,9 @@ func _build_hud() -> void:
 				role_l.text = "EN %d | %.1fs" % [int(spec["cost"]), float(spec["cooldown"])]
 				role_l.add_theme_color_override("font_color", Color(0.44, 0.92, 1.0))
 			else:
-				role_l.text = "영웅 100%"
-				role_l.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
+				var h_lvl := GameState.get_character_level(cid)
+				role_l.text = "Lv.%d · 자동" % h_lvl if normal_auto_move_attack else "Lv.%d 영웅" % h_lvl
+				role_l.add_theme_color_override("font_color", Color(0.42, 0.96, 0.64) if normal_auto_move_attack else Color(1.0, 0.84, 0.42))
 			role_l.clip_text = true
 			role_l.add_theme_font_size_override("font_size", 10)
 			role_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -486,7 +490,8 @@ func _build_mobile_action_widgets() -> void:
 	control_mode_btn.custom_minimum_size = Vector2(136, 34)
 	control_mode_btn.add_theme_font_size_override("font_size", 11)
 	control_mode_btn.pressed.connect(func() -> void:
-		manual_control_enabled = not manual_control_enabled
+		normal_auto_move_attack = GameState.toggle_normal_auto_move_attack()
+		manual_control_enabled = not normal_auto_move_attack
 		_update_hud()
 	)
 	quick_ctrl_box.add_child(control_mode_btn)
@@ -1029,7 +1034,12 @@ func _update_hud() -> void:
 		tactic_btn.text = "AI: 보스생포·타워돌격!"
 		tactic_btn.add_theme_stylebox_override("normal", _make_style(Color(0.16, 0.38, 0.24), Color(0.38, 0.98, 0.58), 6, 2, 5))
 
-	control_mode_btn.text = "조작: 수동 리더" if manual_control_enabled else "조작: 전체 자동 AI"
+	if normal_auto_move_attack:
+		control_mode_btn.text = "영웅 자동 이동·공격: ON"
+		control_mode_btn.add_theme_stylebox_override("normal", _make_style(Color(0.14, 0.36, 0.24), Color(0.36, 0.98, 0.56), 6, 2, 5))
+	else:
+		control_mode_btn.text = "영웅 자동 이동·공격: OFF"
+		control_mode_btn.add_theme_stylebox_override("normal", _make_style(Color(0.20, 0.24, 0.32), Color(0.46, 0.58, 0.78), 6, 1, 5))
 	cam_follow_btn.modulate = Color(0.55, 1.0, 0.68) if camera_follow_leader else Color(0.85, 0.85, 0.85)
 
 	for i in range(GameState.MAX_SLOTS):
@@ -1101,12 +1111,12 @@ func _finish_battle(victory: bool) -> void:
 	hud_layer.add_child(result_overlay)
 
 	var card := PanelContainer.new()
-	card.custom_minimum_size = Vector2(460, 270)
+	card.custom_minimum_size = Vector2(460, 316)
 	card.set_anchors_preset(Control.PRESET_CENTER)
 	card.offset_left = -235
 	card.offset_right = 235
-	card.offset_top = -140
-	card.offset_bottom = 140
+	card.offset_top = -164
+	card.offset_bottom = 164
 	var bcol := Color(0.36, 0.96, 0.58) if victory else Color(0.95, 0.34, 0.36)
 	card.add_theme_stylebox_override("panel", _make_style(Color(0.12, 0.15, 0.22), bcol, 12, 3, 12))
 	result_overlay.add_child(card)
@@ -1126,6 +1136,27 @@ func _finish_battle(victory: bool) -> void:
 		h_lbl.text = "× 아군 타워 파괴됨"
 		h_lbl.add_theme_color_override("font_color", Color(1.0, 0.46, 0.46))
 	vb.add_child(h_lbl)
+
+	if victory:
+		var xp_gained := int(outcome.get("xp_gained", 0))
+		var base_xp := int(outcome.get("base_xp", 0))
+		var first_xp := int(outcome.get("first_clear_bonus", 0))
+		var boss_xp := int(outcome.get("boss_bonus", 0))
+		var total_xp := int(outcome.get("total_xp", GameState.player_xp))
+		var xp_box := PanelContainer.new()
+		xp_box.add_theme_stylebox_override("panel", _make_style(Color(0.14, 0.20, 0.30), Color(1.0, 0.82, 0.32), 8, 2, 8))
+		vb.add_child(xp_box)
+		var xp_lbl := Label.new()
+		xp_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		xp_lbl.add_theme_font_size_override("font_size", 13)
+		xp_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.50))
+		var parts: Array[String] = ["기본 +%d" % base_xp]
+		if first_xp > 0:
+			parts.append("첫 클리어 +%d" % first_xp)
+		if boss_xp > 0:
+			parts.append("보스 영입 +%d" % boss_xp)
+		xp_lbl.text = "★ 획득 경험치: +%d XP  (보유 XP: %d)\n%s" % [xp_gained, total_xp, " · ".join(parts)]
+		xp_box.add_child(xp_lbl)
 
 	var recruited_id := String(outcome.get("recruited_id", ""))
 	if not recruited_id.is_empty() and GameState.characters.has(recruited_id):
@@ -1169,16 +1200,27 @@ func _finish_battle(victory: bool) -> void:
 	vb.add_child(btn_h)
 
 	var menu_btn := Button.new()
-	menu_btn.text = "◀ 메인 화면으로"
-	menu_btn.custom_minimum_size = Vector2(180, 44)
+	menu_btn.text = "◀ 메인 화면"
+	menu_btn.custom_minimum_size = Vector2(130, 44)
 	menu_btn.pressed.connect(func() -> void:
 		get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
 	)
 	btn_h.add_child(menu_btn)
 
+	if victory:
+		var upg_btn := Button.new()
+		upg_btn.text = "▲ 영웅 레벨업"
+		upg_btn.custom_minimum_size = Vector2(136, 44)
+		upg_btn.add_theme_stylebox_override("normal", _make_style(Color(0.22, 0.32, 0.16), Color(1.0, 0.86, 0.34), 8, 2, 6))
+		upg_btn.pressed.connect(func() -> void:
+			GameState.pending_menu_tab = 1
+			get_tree().change_scene_to_file("res://scenes/main_menu.tscn")
+		)
+		btn_h.add_child(upg_btn)
+
 	var retry_btn := Button.new()
 	retry_btn.text = "▶ 다시 도전" if not victory else "▶ 다음 구역"
-	retry_btn.custom_minimum_size = Vector2(150, 44)
+	retry_btn.custom_minimum_size = Vector2(130, 44)
 	retry_btn.pressed.connect(func() -> void:
 		if victory and stage_num < 25:
 			GameState.current_stage_num = stage_num + 1

@@ -2,3 +2,4 @@
 .godot/
 /android/
 /build/web/
+/build/serve_web.log

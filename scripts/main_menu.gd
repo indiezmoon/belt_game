@@ -8,9 +8,12 @@ extends Control
 
 var active_slot_cursor: int = -1
 var roster_filter: String = "all" # "all", "normal", "blueprint"
+var roster_search_query: String = ""
+var roster_sort_mode: int = 0 # 0 = default, 1 = tallest first, 2 = shortest first
 var stage_filter_boss_only: bool = false
-var workshop_selected_norm_id: String = "norm_01"
-var active_mobile_tab: int = 0 # 0 = Roster, 1 = Workshop, 2 = Stages (Portrait)
+var workshop_selected_norm_id: String = "p145"
+var upgrade_selected_norm_id: String = "p145"
+var active_mobile_tab: int = 0 # 0 = Roster, 1 = Level-Up, 2 = Workshop, 3 = Stages (Portrait)
 
 # Touch-scroll drag guard so swiping lists on mobile never misfires button taps
 var _pointer_down := false
@@ -19,6 +22,7 @@ var _scroll_dragged := false
 
 var header_status_lbl: Label
 var draft_banner_lbl: Label
+var normal_auto_btn: Button
 var slots_grid: GridContainer
 var slot_buttons: Array[Button] = []
 
@@ -26,10 +30,18 @@ var tab_btns: Array[Button] = []
 var body_split: BoxContainer
 var left_pane: VBoxContainer
 var roster_panel: PanelContainer
+var upgrade_panel: PanelContainer
 var bp_panel: PanelContainer
 var stage_panel: PanelContainer
 
 var roster_grid: GridContainer
+var roster_search_edit: LineEdit
+var roster_sort_btn: Button
+var upgrade_xp_lbl: Label
+var upgrade_list_box: VBoxContainer
+var upgrade_portrait_tex: TextureRect
+var upgrade_info_lbl: RichTextLabel
+var upgrade_btn: Button
 var workshop_option_box: VBoxContainer
 var workshop_info_lbl: RichTextLabel
 var workshop_produce_btn: Button
@@ -52,6 +64,9 @@ func _ready() -> void:
 	_build_ui()
 	GameState.state_changed.connect(_refresh_all)
 	GameState.layout_changed.connect(_on_layout_changed)
+	if GameState.pending_menu_tab >= 0:
+		active_mobile_tab = GameState.pending_menu_tab
+		GameState.pending_menu_tab = -1
 	_ensure_valid_workshop_selection()
 	_apply_layout_mode(GameState.is_portrait)
 	_refresh_all()
@@ -190,6 +205,14 @@ func _build_ui() -> void:
 	draft_banner_lbl.add_theme_color_override("font_color", Color(0.75, 0.95, 0.82))
 	slots_hdr.add_child(draft_banner_lbl)
 
+	normal_auto_btn = Button.new()
+	normal_auto_btn.custom_minimum_size = Vector2(0, 28)
+	normal_auto_btn.add_theme_font_size_override("font_size", 11)
+	normal_auto_btn.pressed.connect(func() -> void:
+		GameState.toggle_normal_auto_move_attack()
+	)
+	slots_hdr.add_child(normal_auto_btn)
+
 	var clear_slots_btn := Button.new()
 	clear_slots_btn.text = "슬롯 비우기"
 	clear_slots_btn.custom_minimum_size = Vector2(0, 28)
@@ -241,9 +264,10 @@ func _build_ui() -> void:
 	left_pane.add_child(tab_bar)
 
 	var tab_titles := [
-		"1. 캐릭터 선택",
-		"2. 청사진 제작 (20%)",
-		"3. 서울 25개 구",
+		"1. 캐릭터",
+		"2. 레벨업 (XP)",
+		"3. 청사진 (20%)",
+		"4. 스테이지",
 	]
 	tab_btns.clear()
 	for ti in range(tab_titles.size()):
@@ -251,7 +275,7 @@ func _build_ui() -> void:
 		tb.text = tab_titles[ti]
 		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.custom_minimum_size = Vector2(0, 38)
-		tb.add_theme_font_size_override("font_size", 13)
+		tb.add_theme_font_size_override("font_size", 12)
 		var tab_idx := ti
 		tb.pressed.connect(func() -> void:
 			active_mobile_tab = tab_idx
@@ -288,6 +312,39 @@ func _build_ui() -> void:
 		)
 		filter_h.add_child(fb)
 
+	var search_h := HBoxContainer.new()
+	search_h.add_theme_constant_override("separation", 6)
+	roster_v.add_child(search_h)
+
+	roster_search_edit = LineEdit.new()
+	roster_search_edit.placeholder_text = "이름 / P번호 / 키(cm) 검색..."
+	roster_search_edit.clear_button_enabled = true
+	roster_search_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	roster_search_edit.custom_minimum_size = Vector2(0, 32)
+	roster_search_edit.add_theme_font_size_override("font_size", 12)
+	roster_search_edit.text_changed.connect(func(new_text: String) -> void:
+		roster_search_query = new_text.strip_edges().to_lower()
+		_refresh_roster()
+	)
+	search_h.add_child(roster_search_edit)
+
+	roster_sort_btn = Button.new()
+	roster_sort_btn.text = "정렬: 기본순"
+	roster_sort_btn.custom_minimum_size = Vector2(112, 32)
+	roster_sort_btn.add_theme_font_size_override("font_size", 12)
+	roster_sort_btn.pressed.connect(func() -> void:
+		roster_sort_mode = (roster_sort_mode + 1) % 3
+		match roster_sort_mode:
+			0:
+				roster_sort_btn.text = "정렬: 기본순"
+			1:
+				roster_sort_btn.text = "정렬: 키 큰순 ▼"
+			2:
+				roster_sort_btn.text = "정렬: 키 작은순 ▲"
+		_refresh_roster()
+	)
+	search_h.add_child(roster_sort_btn)
+
 	var roster_scroll := ScrollContainer.new()
 	roster_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	roster_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -300,7 +357,73 @@ func _build_ui() -> void:
 	roster_grid.add_theme_constant_override("v_separation", 6)
 	roster_scroll.add_child(roster_grid)
 
-	# Panel B: Blueprint Workshop (20% Stats)
+	# Panel B: Normal Character Level-Up (XP Upgrade)
+	upgrade_panel = PanelContainer.new()
+	upgrade_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upgrade_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	upgrade_panel.add_theme_stylebox_override("panel", _make_panel_style(Color(0.11, 0.19, 0.16), Color(0.32, 0.86, 0.56), 8, 2, 8))
+	left_pane.add_child(upgrade_panel)
+
+	var upg_v := VBoxContainer.new()
+	upg_v.add_theme_constant_override("separation", 6)
+	upgrade_panel.add_child(upg_v)
+
+	var upg_hdr := HBoxContainer.new()
+	upg_hdr.add_theme_constant_override("separation", 8)
+	upg_v.add_child(upg_hdr)
+
+	var upg_title := Label.new()
+	upg_title.text = "★ 영웅 레벨업 (XP로 능력치 강화)"
+	upg_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upg_title.add_theme_font_size_override("font_size", 14)
+	upg_title.add_theme_color_override("font_color", Color(0.46, 1.0, 0.68))
+	upg_hdr.add_child(upg_title)
+
+	upgrade_xp_lbl = Label.new()
+	upgrade_xp_lbl.add_theme_font_size_override("font_size", 14)
+	upgrade_xp_lbl.add_theme_color_override("font_color", Color(1.0, 0.92, 0.45))
+	upg_hdr.add_child(upgrade_xp_lbl)
+
+	var upg_scroll := ScrollContainer.new()
+	upg_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	upg_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	upg_v.add_child(upg_scroll)
+
+	upgrade_list_box = VBoxContainer.new()
+	upgrade_list_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upgrade_list_box.add_theme_constant_override("separation", 5)
+	upg_scroll.add_child(upgrade_list_box)
+
+	var upg_card := PanelContainer.new()
+	upg_card.add_theme_stylebox_override("panel", _make_panel_style(Color(0.09, 0.13, 0.15), Color(0.28, 0.64, 0.46), 6, 1, 6))
+	upg_v.add_child(upg_card)
+
+	var upg_card_h := HBoxContainer.new()
+	upg_card_h.add_theme_constant_override("separation", 8)
+	upg_card.add_child(upg_card_h)
+
+	upgrade_portrait_tex = TextureRect.new()
+	upgrade_portrait_tex.custom_minimum_size = Vector2(64, 62)
+	upgrade_portrait_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	upgrade_portrait_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	upg_card_h.add_child(upgrade_portrait_tex)
+
+	upgrade_info_lbl = RichTextLabel.new()
+	upgrade_info_lbl.bbcode_enabled = true
+	upgrade_info_lbl.fit_content = true
+	upgrade_info_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	upgrade_info_lbl.custom_minimum_size = Vector2(0, 74)
+	upgrade_info_lbl.add_theme_font_size_override("normal_font_size", 12)
+	upgrade_info_lbl.add_theme_font_size_override("bold_font_size", 13)
+	upg_card_h.add_child(upgrade_info_lbl)
+
+	upgrade_btn = Button.new()
+	upgrade_btn.custom_minimum_size = Vector2(0, 44)
+	upgrade_btn.add_theme_font_size_override("font_size", 14)
+	upgrade_btn.pressed.connect(_on_upgrade_character_pressed)
+	upg_v.add_child(upgrade_btn)
+
+	# Panel C: Blueprint Workshop (20% Stats)
 	bp_panel = PanelContainer.new()
 	bp_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bp_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -443,7 +566,7 @@ func _build_ui() -> void:
 	portrait_stage_btn.clip_text = true
 	portrait_stage_btn.add_theme_font_size_override("font_size", 12)
 	portrait_stage_btn.pressed.connect(func() -> void:
-		active_mobile_tab = 2
+		active_mobile_tab = 3
 		_update_tab_visibility()
 	)
 	pl_h.add_child(portrait_stage_btn)
@@ -467,20 +590,20 @@ func _apply_layout_mode(portrait: bool) -> void:
 		sb.custom_minimum_size = Vector2(108, 66) if portrait else Vector2(102, 60)
 
 	if portrait:
-		# Move stage_panel inside left_pane as Tab 3 so all 3 tabs stack cleanly full-width
+		# Move stage_panel inside left_pane as Tab 4 so all 4 tabs stack cleanly full-width
 		if stage_panel.get_parent() != left_pane:
 			stage_panel.get_parent().remove_child(stage_panel)
 			left_pane.add_child(stage_panel)
-		tab_btns[2].visible = true
+		tab_btns[3].visible = true
 		portrait_launch_bar.visible = true
 	else:
 		# Landscape: Stage panel sits side-by-side on the right!
 		if stage_panel.get_parent() != body_split:
 			stage_panel.get_parent().remove_child(stage_panel)
 			body_split.add_child(stage_panel)
-		if active_mobile_tab == 2:
+		if active_mobile_tab == 3:
 			active_mobile_tab = 0
-		tab_btns[2].visible = false
+		tab_btns[3].visible = false
 		stage_panel.visible = true
 		portrait_launch_bar.visible = false
 
@@ -490,10 +613,11 @@ func _apply_layout_mode(portrait: bool) -> void:
 func _update_tab_visibility() -> void:
 	var portrait := GameState.is_portrait
 	roster_panel.visible = (active_mobile_tab == 0)
-	bp_panel.visible = (active_mobile_tab == 1)
+	upgrade_panel.visible = (active_mobile_tab == 1)
+	bp_panel.visible = (active_mobile_tab == 2)
 	if portrait:
-		stage_panel.visible = (active_mobile_tab == 2)
-		portrait_launch_bar.visible = (active_mobile_tab != 2)
+		stage_panel.visible = (active_mobile_tab == 3)
+		portrait_launch_bar.visible = (active_mobile_tab != 3)
 	else:
 		stage_panel.visible = true
 		portrait_launch_bar.visible = false
@@ -516,12 +640,16 @@ func _on_slot_clicked(slot_idx: int) -> void:
 
 
 func _ensure_valid_workshop_selection() -> void:
-	if GameState.owned_normals.has(workshop_selected_norm_id):
-		return
-	if not GameState.owned_normals.is_empty():
-		workshop_selected_norm_id = GameState.owned_normals[0]
-	else:
-		workshop_selected_norm_id = "norm_01"
+	if not GameState.owned_normals.has(workshop_selected_norm_id):
+		if not GameState.owned_normals.is_empty():
+			workshop_selected_norm_id = GameState.owned_normals[0]
+		else:
+			workshop_selected_norm_id = "p145"
+	if not GameState.owned_normals.has(upgrade_selected_norm_id):
+		if not GameState.owned_normals.is_empty():
+			upgrade_selected_norm_id = GameState.owned_normals[0]
+		else:
+			upgrade_selected_norm_id = "p145"
 
 
 func _refresh_all() -> void:
@@ -532,10 +660,11 @@ func _refresh_all() -> void:
 		if bool(p.get("cleared", false)):
 			cleared_cnt += 1
 
-	header_status_lbl.text = "영웅 %d/18 | 청사진 %d | 보스 %d | 클리어 %d/25" % [
+	header_status_lbl.text = "XP %d | 영웅 %d/%d | 청사진 %d | 클리어 %d/25" % [
+		GameState.player_xp,
 		GameState.owned_normals.size(),
+		GameState.get_total_normal_count(),
 		GameState.produced_blueprints.size(),
-		GameState.stage_boss_map.size(),
 		cleared_cnt,
 	]
 
@@ -544,11 +673,26 @@ func _refresh_all() -> void:
 	else:
 		draft_banner_lbl.text = "출전 슬롯 (%d/8) — 캐릭터를 터치해 장착/해제하세요." % GameState.get_filled_slot_count()
 
+	_refresh_normal_auto_btn()
 	_refresh_slots()
 	_refresh_roster()
+	_refresh_upgrade_panel()
 	_refresh_workshop()
 	_refresh_stages()
 	_refresh_stage_preview()
+
+
+func _refresh_normal_auto_btn() -> void:
+	if normal_auto_btn == null:
+		return
+	if GameState.normal_auto_move_attack:
+		normal_auto_btn.text = "★ 영웅 자동이동·공격: ON"
+		normal_auto_btn.add_theme_color_override("font_color", Color(0.45, 1.0, 0.68))
+		normal_auto_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.14, 0.34, 0.24), Color(0.38, 0.96, 0.62), 6, 2, 5))
+	else:
+		normal_auto_btn.text = "영웅 자동이동·공격: OFF"
+		normal_auto_btn.add_theme_color_override("font_color", Color(0.88, 0.90, 0.96))
+		normal_auto_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.21, 0.28), Color(0.40, 0.48, 0.62), 6, 1, 5))
 
 
 func _refresh_slots() -> void:
@@ -607,7 +751,7 @@ func _refresh_slots() -> void:
 				tag.text = "EN %d | %.1fs" % [int(spec["cost"]), float(spec["cooldown"])]
 				tag.add_theme_color_override("font_color", Color(0.45, 0.92, 1.0))
 			else:
-				tag.text = "HP%d ATK%d" % [int(spec["hp"]), int(spec["atk"])]
+				tag.text = "Lv.%d · %.0fcm · ATK%d" % [GameState.get_character_level(cid), float(spec.get("height_cm", 170.0)), int(spec["atk"])]
 				tag.add_theme_color_override("font_color", Color(1.0, 0.84, 0.42))
 			tag.clip_text = true
 			tag.add_theme_font_size_override("font_size", 10)
@@ -620,7 +764,7 @@ func _refresh_roster() -> void:
 		ch.queue_free()
 
 	var ordered_ids: Array[String] = []
-	for spec in GameState.NORMAL_SPECS:
+	for spec in GameState.all_normal_specs:
 		ordered_ids.append(String(spec["id"]))
 	for nid in GameState.produced_blueprints:
 		var bpid := "bp_" + nid
@@ -629,6 +773,15 @@ func _refresh_roster() -> void:
 	for spec in GameState.BASE_BLUEPRINT_SPECS:
 		ordered_ids.append(String(spec["id"]))
 
+	if roster_sort_mode == 1:
+		ordered_ids.sort_custom(func(a: String, b: String) -> bool:
+			return float(GameState.characters[a].get("height_cm", 170.0)) > float(GameState.characters[b].get("height_cm", 170.0))
+		)
+	elif roster_sort_mode == 2:
+		ordered_ids.sort_custom(func(a: String, b: String) -> bool:
+			return float(GameState.characters[a].get("height_cm", 170.0)) < float(GameState.characters[b].get("height_cm", 170.0))
+		)
+
 	for cid in ordered_ids:
 		var spec: Dictionary = GameState.characters[cid]
 		var is_bp := bool(spec["is_blueprint"])
@@ -636,6 +789,15 @@ func _refresh_roster() -> void:
 			continue
 		if roster_filter == "blueprint" and not is_bp:
 			continue
+		if not roster_search_query.is_empty():
+			var hay := "%s %s %s %.1fcm" % [
+				String(spec["id"]),
+				String(spec["folder"]),
+				String(spec["name"]),
+				float(spec.get("height_cm", 170.0)),
+			]
+			if not hay.to_lower().contains(roster_search_query):
+				continue
 
 		var available := GameState.is_character_available_for_player(cid)
 		var equipped := GameState.is_in_selected_slots(cid)
@@ -691,14 +853,22 @@ func _refresh_roster() -> void:
 		hb.add_child(vb)
 
 		var nl := Label.new()
-		nl.text = String(spec["name"])
+		if not is_bp:
+			var clv := GameState.get_character_level(cid)
+			nl.text = ("%s [Lv.%d]" % [String(spec["name"]), clv]) if clv > 1 else String(spec["name"])
+		else:
+			nl.text = String(spec["name"])
 		nl.clip_text = true
 		nl.add_theme_font_size_override("font_size", 13)
 		nl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(nl)
 
 		var sl := Label.new()
-		sl.text = "HP %d | ATK %d" % [int(spec["hp"]), int(spec["atk"])]
+		if not is_bp or bool(spec["is_produced_blueprint"]):
+			sl.text = "%.1fcm · HP %d | ATK %d" % [float(spec.get("height_cm", 170.0)), int(spec["hp"]), int(spec["atk"])]
+		else:
+			sl.text = "HP %d | ATK %d" % [int(spec["hp"]), int(spec["atk"])]
+		sl.clip_text = true
 		sl.add_theme_font_size_override("font_size", 11)
 		sl.add_theme_color_override("font_color", Color(0.78, 0.84, 0.92))
 		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -718,13 +888,111 @@ func _refresh_roster() -> void:
 			st.text = "반복소환 EN %d (%.1fs)" % [int(spec["cost"]), float(spec["cooldown"])]
 			st.add_theme_color_override("font_color", Color(0.42, 0.92, 1.0))
 		else:
-			st.text = "영웅 (100% 직접조작)"
-			st.add_theme_color_override("font_color", Color(1.0, 0.85, 0.44))
+			if GameState.normal_auto_move_attack:
+				st.text = "영웅 (100% 자동이동·공격)"
+				st.add_theme_color_override("font_color", Color(0.46, 1.0, 0.68))
+			else:
+				st.text = "영웅 (100% 직접조작)"
+				st.add_theme_color_override("font_color", Color(1.0, 0.85, 0.44))
 		st.add_theme_font_size_override("font_size", 11)
 		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		vb.add_child(st)
 
 		roster_grid.add_child(card)
+
+
+func _refresh_upgrade_panel() -> void:
+	if upgrade_list_box == null:
+		return
+	upgrade_xp_lbl.text = "★ 보유 XP: %d" % GameState.player_xp
+
+	for ch in upgrade_list_box.get_children():
+		ch.queue_free()
+
+	if GameState.owned_normals.is_empty():
+		var empty_l := Label.new()
+		empty_l.text = "팀에 일반 영웅을 1명 이상 선택하면 전투에서 획득한 XP로 레벨업할 수 있습니다!"
+		empty_l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		empty_l.add_theme_font_size_override("font_size", 13)
+		upgrade_list_box.add_child(empty_l)
+		upgrade_portrait_tex.texture = null
+		upgrade_info_lbl.text = ""
+		upgrade_btn.disabled = true
+		upgrade_btn.text = "보유 영웅 없음"
+		return
+
+	for nid in GameState.owned_normals:
+		if not GameState.characters.has(nid):
+			continue
+		var spec: Dictionary = GameState.characters[nid]
+		var lvl := GameState.get_character_level(nid)
+		var cost := GameState.get_upgrade_xp_cost(nid)
+		var can_up := GameState.can_upgrade_character(nid)
+		var b := Button.new()
+		_configure_scrollable_button(b)
+		b.custom_minimum_size = Vector2(0, 42)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var status_str := "[★ MAX]" if lvl >= GameState.MAX_CHAR_LEVEL else ("[▲ 강화가능 %d XP]" % cost if can_up else "[필요 %d XP]" % cost)
+		b.text = "  Lv.%d  %s  (HP %d · ATK %d)   %s" % [
+			lvl,
+			String(spec["name"]),
+			int(spec["hp"]),
+			int(spec["atk"]),
+			status_str,
+		]
+		b.add_theme_font_size_override("font_size", 12)
+		if nid == upgrade_selected_norm_id:
+			b.add_theme_stylebox_override("normal", _make_panel_style(Color(0.16, 0.34, 0.24), Color(0.42, 1.0, 0.64), 6, 2, 6))
+		elif can_up:
+			b.add_theme_stylebox_override("normal", _make_panel_style(Color(0.14, 0.22, 0.20), Color(0.32, 0.72, 0.48), 6, 1, 6))
+		var nid_copy := nid
+		b.pressed.connect(func() -> void:
+			if _scroll_dragged:
+				return
+			upgrade_selected_norm_id = nid_copy
+			_refresh_upgrade_panel()
+		)
+		upgrade_list_box.add_child(b)
+
+	if not GameState.characters.has(upgrade_selected_norm_id):
+		return
+	var cur: Dictionary = GameState.characters[upgrade_selected_norm_id]
+	var cur_lvl := GameState.get_character_level(upgrade_selected_norm_id)
+	var cost := GameState.get_upgrade_xp_cost(upgrade_selected_norm_id)
+	upgrade_portrait_tex.texture = SpriteFactory.load_texture_safe(String(cur["profile_path"]))
+
+	if cur_lvl >= GameState.MAX_CHAR_LEVEL:
+		upgrade_info_lbl.text = (
+			"[b]%s[/b]  [color=#6bff9e]Lv.%d (MAX)[/color] · 키 %.1fcm\n" % [String(cur["name"]), cur_lvl, float(cur.get("height_cm", 170.0))]
+			+ "• HP [color=#ffd86b]%d[/color] | ATK [color=#ffd86b]%d[/color] | DEF [color=#ffd86b]%d[/color] | SPD [color=#ffd86b]%.1f[/color]\n" % [int(cur["hp"]), int(cur["atk"]), int(cur["def"]), float(cur["speed"])]
+			+ "• 최고 레벨에 도달했습니다!"
+		)
+		upgrade_btn.disabled = true
+		upgrade_btn.text = "★ MAX LEVEL (Lv.%d 달성)" % GameState.MAX_CHAR_LEVEL
+		upgrade_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.18, 0.22, 0.26), Color(0.40, 0.48, 0.56), 8, 1, 6))
+	else:
+		var nxt := GameState.get_stats_at_level(upgrade_selected_norm_id, cur_lvl + 1)
+		var d_hp := int(nxt["hp"]) - int(cur["hp"])
+		var d_atk := int(nxt["atk"]) - int(cur["atk"])
+		var d_def := int(nxt["def"]) - int(cur["def"])
+		var bp_note := "\n[color=#6beeff]※ 보유 중인 20% 청사진 유닛 스탯도 함께 상승합니다.[/color]" if GameState.produced_blueprints.has(upgrade_selected_norm_id) else ""
+		upgrade_info_lbl.text = (
+			"[b]%s[/b]  [color=#ffd86b]Lv.%d[/color] → [color=#6bff9e]Lv.%d[/color]  (키 %.1fcm)\n" % [String(cur["name"]), cur_lvl, cur_lvl + 1, float(cur.get("height_cm", 170.0))]
+			+ "• HP %d → [color=#6bff9e]%d (+%d)[/color] | ATK %d → [color=#6bff9e]%d (+%d)[/color]\n" % [int(cur["hp"]), int(nxt["hp"]), d_hp, int(cur["atk"]), int(nxt["atk"]), d_atk]
+			+ "• DEF %d → [color=#6bff9e]%d (+%d)[/color] | SPD %.1f → [color=#6bff9e]%.1f[/color]%s" % [int(cur["def"]), int(nxt["def"]), d_def, float(cur["speed"]), float(nxt["speed"]), bp_note]
+		)
+		var can_up := GameState.can_upgrade_character(upgrade_selected_norm_id)
+		upgrade_btn.disabled = not can_up
+		if can_up:
+			upgrade_btn.text = "▲ 레벨업! (Lv.%d → Lv.%d · %d XP 사용)" % [cur_lvl, cur_lvl + 1, cost]
+			upgrade_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.16, 0.48, 0.28), Color(0.45, 1.0, 0.68), 8, 2, 6))
+		else:
+			upgrade_btn.text = "XP 부족 (필요 %d XP / 보유 %d XP · 전투 승리로 획득)" % [cost, GameState.player_xp]
+			upgrade_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.20, 0.20, 0.24), Color(0.45, 0.45, 0.52), 8, 1, 6))
+
+
+func _on_upgrade_character_pressed() -> void:
+	GameState.upgrade_normal_character(upgrade_selected_norm_id)
 
 
 func _refresh_workshop() -> void:
@@ -749,7 +1017,8 @@ func _refresh_workshop() -> void:
 		_configure_scrollable_button(b)
 		b.custom_minimum_size = Vector2(0, 42)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.text = "  %s   %s" % [
+		b.text = "  Lv.%d %s   %s" % [
+			GameState.get_character_level(nid),
 			String(spec["name"]),
 			"[✓ 청사진 제작 완료]" if already else "[제작 가능 -> 20% 스탯]",
 		]
@@ -772,7 +1041,7 @@ func _refresh_workshop() -> void:
 	var already_made := GameState.produced_blueprints.has(workshop_selected_norm_id)
 
 	workshop_info_lbl.text = (
-		"[b]%s[/b]\n" % String(orig["name"])
+		"[b]%s[/b] (Lv.%d · 키 %.1fcm)\n" % [String(orig["name"]), GameState.get_character_level(workshop_selected_norm_id), float(orig.get("height_cm", 170.0))]
 		+ "• 원본 영웅 (100%%): HP [color=#ffd86b]%d[/color] | ATK [color=#ffd86b]%d[/color] | DEF [color=#ffd86b]%d[/color]\n" % [int(orig["hp"]), int(orig["atk"]), int(orig["def"])]
 		+ "• 청사진 유닛 (20%%): HP [color=#6beeff]%d[/color] | ATK [color=#6beeff]%d[/color] | DEF [color=#6beeff]%d[/color] (에너지 반복 소환)" % [bp_hp, bp_atk, bp_def]
 	)
@@ -850,8 +1119,9 @@ func _refresh_stage_preview() -> void:
 		short_boss = "★보스: " + String(bspec["name"])
 		stage_boss_portrait.visible = true
 		stage_boss_portrait.texture = SpriteFactory.load_texture_safe(String(bspec["profile_path"]))
-		stage_boss_lbl.text = "★ 보스 NPC: %s (HP %d / ATK %d)\n※ 보스를 죽이지 않고 적 타워만 파괴하면 아군 팀으로 영입!" % [
+		stage_boss_lbl.text = "★ 보스 NPC: %s (%.1fcm · HP %d / ATK %d)\n※ 보스를 죽이지 않고 적 타워만 파괴하면 아군 팀으로 영입!" % [
 			String(bspec["name"]),
+			float(bspec.get("height_cm", 170.0)),
 			int(round(float(bspec["hp"]) * (1.35 + float(GameState.current_stage_num) * 0.04))),
 			int(bspec["atk"]),
 		]
