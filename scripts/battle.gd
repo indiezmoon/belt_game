@@ -112,6 +112,7 @@ var retreat_btn: Button
 var slot_btns: Array[Button] = []
 var slot_cd_bars: Array[ProgressBar] = []
 var slot_status_lbls: Array[Label] = []
+var _slot_portrait_rects: Dictionary = {}
 var result_overlay: ColorRect
 
 
@@ -132,6 +133,7 @@ func _ready() -> void:
 	_build_enemy_minion_pool()
 	_build_world()
 	_build_hud()
+	GameState.character_asset_loaded.connect(_on_battle_char_asset_loaded)
 	GameState.layout_changed.connect(_apply_battle_layout)
 	get_tree().root.size_changed.connect(func() -> void:
 		_apply_battle_layout(GameState.is_portrait)
@@ -415,7 +417,9 @@ func _build_hud() -> void:
 			tr.custom_minimum_size = Vector2(36, 42)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.texture = SpriteFactory.load_texture_safe(String(spec["profile_path"]))
+			var p_path := String(spec["profile_path"])
+			tr.texture = SpriteFactory.get_texture_nonblocking(p_path)
+			_slot_portrait_rects[p_path] = tr
 			if bool(spec["is_produced_blueprint"]):
 				tr.modulate = Color(0.55, 0.92, 1.0)
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -596,6 +600,16 @@ func _clamp_camera_x() -> void:
 	var vp_w := maxf(320.0, get_viewport_rect().size.x)
 	var half_world_w := minf(WORLD_W * 0.5, (vp_w * 0.5) / maxf(0.2, cam.zoom.x))
 	cam.position.x = clampf(cam.position.x, half_world_w, WORLD_W - half_world_w)
+
+
+func _on_battle_char_asset_loaded(cid: String) -> void:
+	if not GameState.characters.has(cid):
+		return
+	var p_path := String(GameState.characters[cid]["profile_path"])
+	if _slot_portrait_rects.has(p_path) and SpriteFactory.has_texture(p_path):
+		var tr: TextureRect = _slot_portrait_rects[p_path]
+		if tr != null and is_instance_valid(tr):
+			tr.texture = SpriteFactory.get_texture_nonblocking(p_path)
 
 
 func _draw_virtual_joystick() -> void:
@@ -1170,7 +1184,7 @@ func _finish_battle(victory: bool) -> void:
 		tr.custom_minimum_size = Vector2(74, 68)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.texture = SpriteFactory.load_texture_safe(String(rspec["profile_path"]))
+		tr.texture = SpriteFactory.get_texture_nonblocking(String(rspec["profile_path"]))
 		rec_h.add_child(tr)
 
 		var r_lbl := Label.new()

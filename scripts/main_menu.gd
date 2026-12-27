@@ -59,17 +59,72 @@ var portrait_launch_bar: PanelContainer
 var portrait_stage_btn: Button
 var portrait_start_btn: Button
 
+# Background loader status & non-blocking portrait bindings
+var bg_load_status_lbl: Label
+var bg_load_bar: ProgressBar
+var _portrait_bindings: Dictionary = {} # profile_path -> Array[TextureRect]
+
 
 func _ready() -> void:
 	_build_ui()
 	GameState.state_changed.connect(_refresh_all)
 	GameState.layout_changed.connect(_on_layout_changed)
+	GameState.character_asset_loaded.connect(_on_character_asset_loaded)
+	GameState.bg_load_progress_changed.connect(_on_bg_load_progress_changed)
 	if GameState.pending_menu_tab >= 0:
 		active_mobile_tab = GameState.pending_menu_tab
 		GameState.pending_menu_tab = -1
 	_ensure_valid_workshop_selection()
 	_apply_layout_mode(GameState.is_portrait)
 	_refresh_all()
+	_on_bg_load_progress_changed(GameState.bg_loaded_chars, GameState.bg_total_chars, GameState.bg_is_loading)
+
+
+func _bind_portrait_tex(tr: TextureRect, profile_path: String) -> void:
+	tr.texture = SpriteFactory.get_texture_nonblocking(profile_path)
+	if not _portrait_bindings.has(profile_path):
+		_portrait_bindings[profile_path] = []
+	var arr: Array = _portrait_bindings[profile_path]
+	arr.append(tr)
+
+
+func _prune_portrait_bindings() -> void:
+	for k in _portrait_bindings.keys():
+		var arr: Array = _portrait_bindings[k]
+		var kept: Array = []
+		for item in arr:
+			if item != null and is_instance_valid(item) and not item.is_queued_for_deletion():
+				kept.append(item)
+		_portrait_bindings[k] = kept
+
+
+func _on_character_asset_loaded(cid: String) -> void:
+	if not GameState.characters.has(cid):
+		return
+	var p_path := String(GameState.characters[cid]["profile_path"])
+	if not SpriteFactory.has_texture(p_path):
+		return
+	var tex := SpriteFactory.get_texture_nonblocking(p_path)
+	if _portrait_bindings.has(p_path):
+		var arr: Array = _portrait_bindings[p_path]
+		for item in arr:
+			if item != null and is_instance_valid(item) and not item.is_queued_for_deletion():
+				(item as TextureRect).texture = tex
+
+
+func _on_bg_load_progress_changed(loaded: int, total: int, is_loading: bool) -> void:
+	if bg_load_bar != null:
+		bg_load_bar.max_value = maxi(1, total)
+		bg_load_bar.value = loaded
+	if bg_load_status_lbl != null:
+		if is_loading:
+			bg_load_status_lbl.text = "⏳ 랜덤 %d명 백그라운드 로딩 중... (%d/%d)" % [total, loaded, total]
+			bg_load_status_lbl.add_theme_color_override("font_color", Color(0.48, 0.92, 1.0))
+		else:
+			bg_load_status_lbl.text = "✓ 랜덤 %d명 에셋 로드 완료 (%d/%d · 전체 %d명 풀)" % [
+				total, loaded, total, GameState.get_master_catalog_count()
+			]
+			bg_load_status_lbl.add_theme_color_override("font_color", Color(0.46, 1.0, 0.66))
 
 
 func _input(event: InputEvent) -> void:
@@ -157,6 +212,28 @@ func _build_ui() -> void:
 	header_status_lbl.add_theme_font_size_override("font_size", 12)
 	header_status_lbl.add_theme_color_override("font_color", Color(0.80, 0.90, 1.0))
 	top_bar.add_child(header_status_lbl)
+
+	var rand10_top_btn := Button.new()
+	rand10_top_btn.text = "🎲 다른 랜덤 10명"
+	rand10_top_btn.custom_minimum_size = Vector2(0, 34)
+	rand10_top_btn.add_theme_font_size_override("font_size", 12)
+	rand10_top_btn.add_theme_color_override("font_color", Color(1.0, 0.90, 0.45))
+	rand10_top_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.32, 0.22, 0.10), Color(1.0, 0.78, 0.26), 6, 2, 5))
+	rand10_top_btn.pressed.connect(func() -> void:
+		GameState.load_other_random_characters()
+	)
+	top_bar.add_child(rand10_top_btn)
+
+	var anim_btn := Button.new()
+	anim_btn.text = "애니메이션"
+	anim_btn.custom_minimum_size = Vector2(0, 34)
+	anim_btn.add_theme_font_size_override("font_size", 12)
+	anim_btn.add_theme_color_override("font_color", Color(0.56, 0.96, 1.0))
+	anim_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.14, 0.26, 0.36), Color(0.36, 0.86, 1.0), 6, 2, 5))
+	anim_btn.pressed.connect(func() -> void:
+		get_tree().change_scene_to_file("res://scenes/animation_viewer.tscn")
+	)
+	top_bar.add_child(anim_btn)
 
 	var reroll_btn := Button.new()
 	reroll_btn.text = "보스 재배치"
@@ -294,6 +371,47 @@ func _build_ui() -> void:
 	var roster_v := VBoxContainer.new()
 	roster_v.add_theme_constant_override("separation", 6)
 	roster_panel.add_child(roster_v)
+
+	# Random 10 Pool Bar + Live Background Asset Loading Progress
+	var pool_bar := PanelContainer.new()
+	pool_bar.add_theme_stylebox_override("panel", _make_panel_style(Color(0.14, 0.18, 0.26), Color(0.40, 0.62, 0.86), 6, 1, 5))
+	roster_v.add_child(pool_bar)
+
+	var pool_h := HBoxContainer.new()
+	pool_h.add_theme_constant_override("separation", 6)
+	pool_bar.add_child(pool_h)
+
+	var load_v := VBoxContainer.new()
+	load_v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	load_v.alignment = BoxContainer.ALIGNMENT_CENTER
+	load_v.add_theme_constant_override("separation", 3)
+	pool_h.add_child(load_v)
+
+	bg_load_status_lbl = Label.new()
+	bg_load_status_lbl.clip_text = true
+	bg_load_status_lbl.add_theme_font_size_override("font_size", 11)
+	bg_load_status_lbl.add_theme_color_override("font_color", Color(0.48, 0.92, 1.0))
+	bg_load_status_lbl.text = "⏳ 랜덤 10명 에셋 백그라운드 로딩 준비..."
+	load_v.add_child(bg_load_status_lbl)
+
+	bg_load_bar = ProgressBar.new()
+	bg_load_bar.max_value = 10
+	bg_load_bar.value = 0
+	bg_load_bar.show_percentage = false
+	bg_load_bar.custom_minimum_size = Vector2(0, 6)
+	bg_load_bar.add_theme_stylebox_override("fill", _make_panel_style(Color(0.24, 0.86, 0.98), Color(0.65, 0.96, 1.0), 3, 1, 0))
+	load_v.add_child(bg_load_bar)
+
+	var rand10_roster_btn := Button.new()
+	rand10_roster_btn.text = "🎲 다른 랜덤 10명"
+	rand10_roster_btn.custom_minimum_size = Vector2(132, 34)
+	rand10_roster_btn.add_theme_font_size_override("font_size", 12)
+	rand10_roster_btn.add_theme_color_override("font_color", Color(1.0, 0.92, 0.46))
+	rand10_roster_btn.add_theme_stylebox_override("normal", _make_panel_style(Color(0.34, 0.23, 0.10), Color(1.0, 0.80, 0.28), 6, 2, 5))
+	rand10_roster_btn.pressed.connect(func() -> void:
+		GameState.load_other_random_characters()
+	)
+	pool_h.add_child(rand10_roster_btn)
 
 	var filter_h := HBoxContainer.new()
 	filter_h.add_theme_constant_override("separation", 6)
@@ -660,13 +778,15 @@ func _refresh_all() -> void:
 		if bool(p.get("cleared", false)):
 			cleared_cnt += 1
 
-	header_status_lbl.text = "XP %d | 영웅 %d/%d | 청사진 %d | 클리어 %d/25" % [
+	header_status_lbl.text = "XP %d | 영웅 %d/%d (전체 %d) | 청사진 %d | 클리어 %d/25" % [
 		GameState.player_xp,
 		GameState.owned_normals.size(),
 		GameState.get_total_normal_count(),
+		GameState.get_master_catalog_count(),
 		GameState.produced_blueprints.size(),
 		cleared_cnt,
 	]
+	_prune_portrait_bindings()
 
 	if GameState.draft_open:
 		draft_banner_lbl.text = "출전 슬롯 (%d/8) — 최대 8명 선택! 미선택 영웅은 서울 25개 구 보스로 배치됩니다." % GameState.get_filled_slot_count()
@@ -727,7 +847,7 @@ func _refresh_slots() -> void:
 			tr.custom_minimum_size = Vector2(40, 50)
 			tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 			tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-			tr.texture = SpriteFactory.load_texture_safe(String(spec["profile_path"]))
+			_bind_portrait_tex(tr, String(spec["profile_path"]))
 			if bool(spec["is_produced_blueprint"]):
 				tr.modulate = Color(0.58, 0.92, 1.0)
 			tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -838,7 +958,7 @@ func _refresh_roster() -> void:
 		tr.custom_minimum_size = Vector2(52, 62)
 		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.texture = SpriteFactory.load_texture_safe(String(spec["profile_path"]))
+		_bind_portrait_tex(tr, String(spec["profile_path"]))
 		if bool(spec["is_produced_blueprint"]):
 			tr.modulate = Color(0.55, 0.92, 1.0)
 		elif not available:
@@ -959,7 +1079,7 @@ func _refresh_upgrade_panel() -> void:
 	var cur: Dictionary = GameState.characters[upgrade_selected_norm_id]
 	var cur_lvl := GameState.get_character_level(upgrade_selected_norm_id)
 	var cost := GameState.get_upgrade_xp_cost(upgrade_selected_norm_id)
-	upgrade_portrait_tex.texture = SpriteFactory.load_texture_safe(String(cur["profile_path"]))
+	_bind_portrait_tex(upgrade_portrait_tex, String(cur["profile_path"]))
 
 	if cur_lvl >= GameState.MAX_CHAR_LEVEL:
 		upgrade_info_lbl.text = (
@@ -1118,7 +1238,7 @@ func _refresh_stage_preview() -> void:
 		var bspec: Dictionary = GameState.characters[boss_id]
 		short_boss = "★보스: " + String(bspec["name"])
 		stage_boss_portrait.visible = true
-		stage_boss_portrait.texture = SpriteFactory.load_texture_safe(String(bspec["profile_path"]))
+		_bind_portrait_tex(stage_boss_portrait, String(bspec["profile_path"]))
 		stage_boss_lbl.text = "★ 보스 NPC: %s (%.1fcm · HP %d / ATK %d)\n※ 보스를 죽이지 않고 적 타워만 파괴하면 아군 팀으로 영입!" % [
 			String(bspec["name"]),
 			float(bspec.get("height_cm", 170.0)),

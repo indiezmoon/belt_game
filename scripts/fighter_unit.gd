@@ -46,6 +46,7 @@ var power: int = 20
 var is_alive: bool = true
 var facing_dir: String = "right" # "right", "left", "up", "down"
 var anim_sprite: AnimatedSprite2D = null
+var _atlas_path: String = ""
 
 var _atk_cooldown: float = 0.0
 var _anim_lock_timer: float = 0.0
@@ -105,8 +106,11 @@ func setup(spec: Dictionary, player_side: bool, boss_flag: bool = false, stage_m
 		anim_sprite = AnimatedSprite2D.new()
 		add_child(anim_sprite)
 
-	var atlas_path := String(spec.get("atlas_path", ""))
-	anim_sprite.sprite_frames = SpriteFactory.get_sprite_frames(atlas_path)
+	_atlas_path = String(spec.get("atlas_path", ""))
+	anim_sprite.sprite_frames = SpriteFactory.get_sprite_frames_nonblocking(_atlas_path)
+	if SpriteFactory.is_lazy_character_asset(_atlas_path) and not SpriteFactory.has_ready_frames(_atlas_path):
+		if not GameState.character_asset_loaded.is_connected(_on_character_asset_loaded):
+			GameState.character_asset_loaded.connect(_on_character_asset_loaded)
 	var base_scale := 0.86
 	if is_boss:
 		base_scale = 1.06
@@ -129,6 +133,16 @@ func setup(spec: Dictionary, player_side: bool, boss_flag: bool = false, stage_m
 
 	_play_directional_anim("idle")
 	queue_redraw()
+
+
+func _on_character_asset_loaded(loaded_cid: String) -> void:
+	if anim_sprite == null or _atlas_path.is_empty():
+		return
+	if loaded_cid != char_id and ("bp_" + loaded_cid) != char_id:
+		return
+	if SpriteFactory.has_texture(_atlas_path):
+		anim_sprite.sprite_frames = SpriteFactory.get_sprite_frames(_atlas_path)
+		_play_directional_anim(_current_action, true)
 
 
 func _process(delta: float) -> void:

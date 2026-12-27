@@ -2,7 +2,7 @@ class_name SpriteFactory
 extends RefCounted
 
 ## Builds and caches AnimatedSprite2D SpriteFrames from each character's 4x18 transparent atlas.png
-## (derived from the sprite sheets in charactors/ and charactors/blueprints/).
+## Supports non-blocking placeholder lookups and background cache population/eviction.
 
 const CELL_W := 160
 const CELL_H := 160
@@ -32,6 +32,78 @@ const ROW_ANIMS := [
 
 static var _frames_cache: Dictionary = {}
 static var _tex_cache: Dictionary = {}
+static var _placeholder_tex: Texture2D = null
+static var _empty_frames: SpriteFrames = null
+
+
+static func is_lazy_character_asset(res_path: String) -> bool:
+	return res_path.begins_with("res://charactors/P")
+
+
+static func has_texture(res_path: String) -> bool:
+	return _tex_cache.has(res_path)
+
+
+static func has_ready_frames(atlas_path: String) -> bool:
+	return _frames_cache.has(atlas_path)
+
+
+static func get_placeholder_texture() -> Texture2D:
+	if _placeholder_tex != null:
+		return _placeholder_tex
+	var w := 64
+	var h := 64
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0.13, 0.16, 0.23, 0.95))
+	var cx := 32.0
+	var cy := 32.0
+	for y in range(h):
+		for x in range(w):
+			var d := Vector2(x - cx, y - cy).length()
+			if x <= 1 or x >= w - 2 or y <= 1 or y >= h - 2:
+				img.set_pixel(x, y, Color(0.28, 0.44, 0.64, 1.0))
+			elif absf(d - 17.0) <= 2.2 and not (x > 32 and y < 26):
+				img.set_pixel(x, y, Color(0.38, 0.86, 1.0, 0.92))
+			elif d < 7.5:
+				img.set_pixel(x, y, Color(0.24, 0.34, 0.48, 0.85))
+	_placeholder_tex = ImageTexture.create_from_image(img)
+	return _placeholder_tex
+
+
+static func get_empty_sprite_frames() -> SpriteFrames:
+	if _empty_frames != null:
+		return _empty_frames
+	var sf := SpriteFrames.new()
+	if sf.has_animation("default"):
+		sf.remove_animation("default")
+	for spec in ROW_ANIMS:
+		sf.add_animation(String(spec["name"]))
+	_empty_frames = sf
+	return _empty_frames
+
+
+static func store_cached_texture(res_path: String, tex: Texture2D) -> void:
+	if res_path.is_empty() or tex == null:
+		return
+	_tex_cache[res_path] = tex
+
+
+static func evict_paths(paths: Array[String]) -> void:
+	for p in paths:
+		if p.is_empty():
+			continue
+		_tex_cache.erase(p)
+		_frames_cache.erase(p)
+
+
+static func get_texture_nonblocking(res_path: String) -> Texture2D:
+	if res_path.is_empty():
+		return null
+	if _tex_cache.has(res_path):
+		return _tex_cache[res_path]
+	if is_lazy_character_asset(res_path):
+		return get_placeholder_texture()
+	return load_texture_safe(res_path)
 
 
 static func load_texture_safe(res_path: String) -> Texture2D:
@@ -53,20 +125,32 @@ static func load_texture_safe(res_path: String) -> Texture2D:
 	return tex
 
 
+static func get_sprite_frames_nonblocking(atlas_path: String) -> SpriteFrames:
+	if _frames_cache.has(atlas_path):
+		return _frames_cache[atlas_path]
+	if is_lazy_character_asset(atlas_path) and not _tex_cache.has(atlas_path):
+		return get_empty_sprite_frames()
+	return get_sprite_frames(atlas_path)
+
+
 static func get_sprite_frames(atlas_path: String) -> SpriteFrames:
 	if _frames_cache.has(atlas_path):
 		return _frames_cache[atlas_path]
 
-	var base_tex := load_texture_safe(atlas_path)
+	var base_tex: Texture2D = null
+	if _tex_cache.has(atlas_path):
+		base_tex = _tex_cache[atlas_path]
+	elif not is_lazy_character_asset(atlas_path):
+		base_tex = load_texture_safe(atlas_path)
+	else:
+		base_tex = load_texture_safe(atlas_path)
+
+	if base_tex == null:
+		return get_empty_sprite_frames()
+
 	var sf := SpriteFrames.new()
 	if sf.has_animation("default"):
 		sf.remove_animation("default")
-
-	if base_tex == null:
-		# Safe fallback single empty animation if texture missing
-		sf.add_animation("idle_right")
-		_frames_cache[atlas_path] = sf
-		return sf
 
 	for row_idx in range(ROW_ANIMS.size()):
 		var spec: Dictionary = ROW_ANIMS[row_idx]

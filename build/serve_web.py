@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Local HTTP server for Godot 4 Web build with WASM MIME & COOP/COEP headers."""
+"""Local HTTP server for Godot 4 Web build with WASM MIME, COOP/COEP headers,
+and direct on-demand background asset streaming for /charactors/*."""
 import functools
 import http.server
 import os
+import posixpath
 import sys
+import urllib.parse
 
-WEB_DIR = "/storage/emulated/0/Works/belt_game/build/web"
+PROJECT_ROOT = "/storage/emulated/0/Works/belt_game"
+WEB_DIR = os.path.join(PROJECT_ROOT, "build", "web")
+CHARS_DIR = os.path.join(PROJECT_ROOT, "charactors")
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
 
 
@@ -15,13 +20,30 @@ class GodotWebHandler(http.server.SimpleHTTPRequestHandler):
         ".wasm": "application/wasm",
         ".pck": "application/octet-stream",
         ".js": "application/javascript",
+        ".png": "image/png",
     }
+
+    def translate_path(self, path: str) -> str:
+        clean = urllib.parse.unquote(path.split("?", 1)[0].split("#", 1)[0])
+        norm = posixpath.normpath(clean).lstrip("/")
+        if norm == "charactors" or norm.startswith("charactors/"):
+            rel = norm[len("charactors"):].lstrip("/")
+            candidate = os.path.normpath(os.path.join(CHARS_DIR, rel))
+            if candidate == CHARS_DIR or candidate.startswith(CHARS_DIR + os.sep):
+                return candidate
+        return super().translate_path(path)
 
     def end_headers(self) -> None:
         self.send_header("Cross-Origin-Opener-Policy", "same-origin")
         self.send_header("Cross-Origin-Embedder-Policy", "require-corp")
-        self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
-        self.send_header("Pragma", "no-cache")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        clean = urllib.parse.unquote(self.path.split("?", 1)[0])
+        if clean.startswith("/charactors/") and clean.endswith(".png"):
+            self.send_header("Cache-Control", "public, max-age=3600")
+        else:
+            self.send_header("Cache-Control", "no-store, no-cache, must-revalidate, max-age=0")
+            self.send_header("Pragma", "no-cache")
         super().end_headers()
 
 
