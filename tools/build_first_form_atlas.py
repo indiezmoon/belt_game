@@ -66,24 +66,32 @@ FONT_PATH = "/storage/emulated/0/Works/belt_game/assets/fonts/korean_font.ttc"
 
 def find_split_valleys(proj, count, margin_ratio=0.06):
     """
-    Find (count - 1) split coordinates along a 1D foreground projection array
-    near the expected uniform divisions (1/count, 2/count, ...).
-    Searches +/- 32% of one slot around each nominal cut and picks the minimum-energy
-    (preferring zero-energy center of the widest empty gap).
+    Find (count - 1) split coordinates along a 1D foreground projection array.
+    First trims outer empty whitespace to [active_lo, active_hi] so wide outer
+    canvas margins can NEVER steal an interior split cut, then finds the cleanest
+    empty whitespace valleys between the `count` sprites inside [active_lo, active_hi].
     """
     n = len(proj)
-    slot = n / float(count)
+    nz = [i for i, v in enumerate(proj) if v > 0]
+    if not nz:
+        return [int(round(i * n / float(count))) for i in range(count + 1)]
+
+    # Expand active span slightly (up to 4px) while staying strictly inside the real content bounds
+    active_lo = max(0, nz[0] - 4)
+    active_hi = min(n, nz[-1] + 5)
+    span = active_hi - active_lo
+    slot = span / float(count)
+
     cuts = [0]
     for i in range(1, count):
-        nom = int(round(i * slot))
-        lo = max(cuts[-1] + int(slot * 0.45), int(round(nom - slot * 0.34)))
-        hi = min(n - int(slot * 0.45), int(round(nom + slot * 0.34)))
+        nom = active_lo + int(round(i * slot))
+        lo = max(active_lo + int(round((i - 0.45) * slot)), cuts[-1] + int(slot * 0.40))
+        hi = min(active_lo + int(round((i + 0.45) * slot)), active_hi - int(slot * 0.40))
         if lo >= hi:
             cuts.append(nom)
             continue
         seg = proj[lo:hi + 1]
         min_v = min(seg)
-        # Collect all indices close to minimum energy; pick the middle of the widest low-energy run
         thresh = min_v + max(1, int(0.02 * max(seg) if max(seg) > 0 else 0))
         best_run = None
         cur_start = None
@@ -158,11 +166,12 @@ def slice_4x3_sheet(img_rgb):
     return rows
 
 
-def remove_white_bg_clean(cell_rgb, clear_enclosed_pockets=True):
+def remove_white_bg_clean(cell_rgb, clear_enclosed_pockets=True, clear_leg_gaps=True, has_white_shirt=False):
     """
-    Remove pure-white background via exterior flood-fill + optional pure-white enclosed pocket cleanup,
-    followed by smooth anti-aliased edge alpha and white-matte decontamination (zero halo, zero color spill).
-    Preserves interior white clothing/eyes protected by closed dark charcoal ink outlines.
+    Remove pure-white background via exterior flood-fill + enclosed pocket cleanup
+    (including lower-leg enclosed light pockets below 66% body height, and hair/neck
+    pure-white gaps when character doesn't wear a white shirt),
+    followed by smooth anti-aliased edge alpha and white-matte decontamination.
     """
     w0, h0 = cell_rgb.size
     # Pad by 2px white so flood fill always wraps around all 4 edges cleanly
@@ -216,19 +225,46 @@ def remove_white_bg_clean(cell_rgb, clear_enclosed_pockets=True):
                 bg_mask[cy, cx + 1] = True
                 q.append((cy, cx + 1))
 
-        # Optional: clear genuinely pure flat #FFFFFF enclosed pockets (e.g., arm-loop / between-leg gaps)
-        # while strictly protecting soft watercolor white shirts / eyes (which have warm/cool tint or small bright cores)
+        # Optional: clear genuinely pure flat #FFFFFF enclosed pockets (arm-loop / leg gaps)
+        # while strictly protecting soft watercolor white shirts / eyes
         if clear_enclosed_pockets:
-            # Find connected components of pure ultra-white (min_c >= 247, chroma <= 6) that are NOT in bg_mask
-            pure_w = (min_c >= 247) & (chroma <= 6) & (~bg_mask)
-            visited = np.zeros((h, w), dtype=bool)
-            # Get foreground vertical bounds so we know where face/collar is
             fg_ys = np.where(~bg_mask)[0]
             if len(fg_ys) > 0:
                 fg_y0, fg_y1 = int(fg_ys.min()), int(fg_ys.max())
                 fg_h = max(1, fg_y1 - fg_y0)
             else:
                 fg_y0, fg_y1, fg_h = 0, h - 1, h
+
+            # 1) Lower-leg gap cleanup (strictly below 68% of sprite height where trousers/shoes live):
+            # Allows slightly JPEG-shaded neutral pockets (min_c >= 210, chroma <= 20) between calves/knees
+            if clear_leg_gaps and fg_h > 30:
+                leg_y_start = fg_y0 + int(fg_h * 0.68)
+                leg_cand = np.zeros((h, w), dtype=bool)
+                leg_cand[leg_y_start:, :] = (min_c[leg_y_start:, :] >= 212) & (chroma[leg_y_start:, :] <= 20) & (~bg_mask[leg_y_start:, :])
+                l_vis = np.zeros((h, w), dtype=bool)
+                lys, lxs = np.where(leg_cand)
+                for sy, sx in zip(lys.tolist(), lxs.tolist()):
+                    if l_vis[sy, sx]:
+                        continue
+                    comp = []
+                    cq = collections.deque([(sy, sx)])
+                    l_vis[sy, sx] = True
+                    while cq:
+                        py, px = cq.popleft()
+                        comp.append((py, px))
+                        for ny, nx in ((py - 1, px), (py + 1, px), (py, px - 1), (py, px + 1)):
+                            if 0 <= ny < h and 0 <= nx < w and not l_vis[ny, nx] and leg_cand[ny, nx]:
+                                l_vis[ny, nx] = True
+                                cq.append((ny, nx))
+                    if len(comp) >= 18:
+                        mean_m = sum(int(min_c[p[0], p[1]]) for p in comp) / float(len(comp))
+                        if mean_m >= 230.0:
+                            for py, px in comp:
+                                bg_mask[py, px] = True
+
+            # 2) Upper/mid enclosed pure-white voids (e.g. arm-to-waist loop)
+            pure_w = (min_c >= 247) & (chroma <= 6) & (~bg_mask)
+            visited = np.zeros((h, w), dtype=bool)
 
             ys, xs = np.where(pure_w)
             for sy, sx in zip(ys.tolist(), xs.tolist()):
@@ -244,22 +280,21 @@ def remove_white_bg_clean(cell_rgb, clear_enclosed_pockets=True):
                         if 0 <= ny < h and 0 <= nx < w and not visited[ny, nx] and pure_w[ny, nx]:
                             visited[ny, nx] = True
                             cq.append((ny, nx))
-                # Only remove enclosed pure-white pocket if it's large enough AND below the head/eyes/collar band
-                # OR if it's an obvious large pure-white loop (>= 80px and avg >= 253)
                 area = len(comp)
-                if area < 25:
+                if area < (10 if not has_white_shirt else 25):
                     continue
                 cys = [p[0] for p in comp]
                 cy_mean = sum(cys) / area
                 rel_y = (cy_mean - fg_y0) / float(fg_h)
                 vals = [int(min_c[p[0], p[1]]) for p in comp]
                 mean_min = sum(vals) / float(area)
-                # Below chest/shirt area (rel_y > 0.48) or large ultra-pure flat white void (mean >= 253 and area >= 90)
-                if (rel_y > 0.48 and mean_min >= 250.0) or (rel_y > 0.30 and mean_min >= 253.5 and area >= 90):
-                    # Also absorb 1-px near-white ring touching this pocket
+                cond_lower = (rel_y > 0.48 and mean_min >= 250.0)
+                cond_mid = (rel_y > 0.30 and mean_min >= 253.5 and area >= 90)
+                # For characters without a white shirt/coat, also clean pure-white gaps trapped between hair locks/ponytail & neck/shoulders
+                cond_hair = (not has_white_shirt and 0.14 <= rel_y <= 0.46 and mean_min >= 246.0 and area >= 10)
+                if cond_lower or cond_mid or cond_hair:
                     for py, px in comp:
                         bg_mask[py, px] = True
-                    # Expand slightly into bg_cand touching this pocket
                     eq = collections.deque(comp)
                     while eq:
                         py, px = eq.popleft()
@@ -267,6 +302,40 @@ def remove_white_bg_clean(cell_rgb, clear_enclosed_pockets=True):
                             if 0 <= ny < h and 0 <= nx < w and not bg_mask[ny, nx] and bg_cand[ny, nx]:
                                 bg_mask[ny, nx] = True
                                 eq.append((ny, nx))
+
+            # 3) Dedicated hair/neck enclosed white triangle cleanup (for characters without white shirt/collar)
+            if not has_white_shirt and fg_h > 40:
+                hn_y0 = fg_y0 + int(fg_h * 0.14)
+                hn_y1 = fg_y0 + int(fg_h * 0.44)
+                hn_cand = np.zeros((h, w), dtype=bool)
+                hn_cand[hn_y0:hn_y1, :] = (min_c[hn_y0:hn_y1, :] >= 238) & (chroma[hn_y0:hn_y1, :] <= 14) & (~bg_mask[hn_y0:hn_y1, :])
+                hn_vis = np.zeros((h, w), dtype=bool)
+                hys, hxs = np.where(hn_cand)
+                for sy, sx in zip(hys.tolist(), hxs.tolist()):
+                    if hn_vis[sy, sx]:
+                        continue
+                    comp = []
+                    cq = collections.deque([(sy, sx)])
+                    hn_vis[sy, sx] = True
+                    while cq:
+                        py, px = cq.popleft()
+                        comp.append((py, px))
+                        for ny, nx in ((py - 1, px), (py + 1, px), (py, px - 1), (py, px + 1)):
+                            if 0 <= ny < h and 0 <= nx < w and not hn_vis[ny, nx] and hn_cand[ny, nx]:
+                                hn_vis[ny, nx] = True
+                                cq.append((ny, nx))
+                    if len(comp) >= 12:
+                        mean_m = sum(int(min_c[p[0], p[1]]) for p in comp) / float(len(comp))
+                        if mean_m >= 244.0:
+                            for py, px in comp:
+                                bg_mask[py, px] = True
+                            eq = collections.deque(comp)
+                            while eq:
+                                py, px = eq.popleft()
+                                for ny, nx in ((py - 1, px), (py + 1, px), (py, px - 1), (py, px + 1)):
+                                    if 0 <= ny < h and 0 <= nx < w and not bg_mask[ny, nx] and bg_cand[ny, nx]:
+                                        bg_mask[ny, nx] = True
+                                        eq.append((ny, nx))
 
         # Remove tiny isolated dust specks far from main sprite (area <= 3 px)
         # Keep genuine dizzy stars/swirls & impact marks (which are >= 5 px)
@@ -478,12 +547,56 @@ def build_labeled_sheet(atlas_img, title_text, out_path):
     sheet.convert("RGB").save(out_path, "PNG", optimize=True)
 
 
+def verify_atlas(atlas_path, char_id="char"):
+    """
+    Automated QA check on a 640x2880 RGBA character atlas:
+      - Dimensions & mode
+      - Zero cyan/green fringe pixels
+      - Per-row foot baseline alignment
+      - walk_right Col 0 vs Col 2 arm-band pixel difference (catches duplicate near-arm bug!)
+    """
+    im = Image.open(atlas_path)
+    arr = np.asarray(im)
+    ok_size = (im.size == (640, 2880) and im.mode == "RGBA")
+    r, g, b, a = arr[:, :, 0].astype(np.int16), arr[:, :, 1].astype(np.int16), arr[:, :, 2].astype(np.int16), arr[:, :, 3]
+    cyan_px = int(((g > r + 25) & (b > r + 25) & (a > 50)).sum())
+
+    # Check walk_right (row 5) Col 0 vs Col 2 upper-body/arm band (y=55..115 inside 160x160 cell)
+    c0 = arr[5 * CELL_H + 55:5 * CELL_H + 115, 0:CELL_W, :]
+    c2 = arr[5 * CELL_H + 55:5 * CELL_H + 115, 2 * CELL_W:3 * CELL_W, :]
+    mask_union = (c0[:, :, 3] > 60) | (c2[:, :, 3] > 60)
+    mask_xor = (c0[:, :, 3] > 60) ^ (c2[:, :, 3] > 60)
+    arm_sil_diff = float(mask_xor.sum()) / max(1.0, float(mask_union.sum()))
+    rgb_diff = float(np.abs(c0[:, :, :3].astype(np.float32) - c2[:, :, :3].astype(np.float32))[mask_union].mean()) if mask_union.any() else 0.0
+
+    bad_bots = []
+    for row_i in range(ROWS):
+        for col_i in range(COLS):
+            bb = im.crop((col_i * CELL_W, row_i * CELL_H, (col_i + 1) * CELL_W, (row_i + 1) * CELL_H)).getbbox()
+            if not bb or bb[3] < 146 or bb[3] > 154:
+                bad_bots.append((ROW_NAMES_EN[row_i], col_i, bb[3] if bb else None))
+
+    report = {
+        "char_id": char_id,
+        "ok_size": ok_size,
+        "cyan_px": cyan_px,
+        "walk_right_c0_c2_sil_diff": round(arm_sil_diff, 4),
+        "walk_right_c0_c2_rgb_diff": round(rgb_diff, 2),
+        "bad_baselines": bad_bots,
+    }
+    print(f"[QA {char_id}] size={im.size} {im.mode} | cyan_px={cyan_px} | walk_right(c0 vs c2) sil_diff={arm_sil_diff:.3f} rgb_diff={rgb_diff:.1f} | bad_bots={len(bad_bots)}")
+    if bad_bots:
+        print("  Baseline warnings:", bad_bots[:6])
+    return report
+
+
 def build_diagnostics(atlas_img, diag_dir, char_id):
     """
     Save diagnostic verification visuals:
       1) <char_id>_walk_right_zoom.png (4 frames at 2x zoom on checkerboard + dark slate)
       2) <char_id>_walk_right.gif (looping animated GIF at 7.6 fps matching Godot SpriteFactory!)
-      3) <char_id>_alpha_check_dark.png (full 4x18 atlas over dark navy to expose any white halo!)
+      3) <char_id>_attack_up_zoom.png (idle_up + 4 attack_up frames at 2x zoom on checkerboard + dark slate)
+      4) <char_id>_alpha_check_dark.png (full 4x18 atlas over dark navy to expose any white halo!)
     """
     os.makedirs(diag_dir, exist_ok=True)
 
@@ -493,7 +606,6 @@ def build_diagnostics(atlas_img, diag_dir, char_id):
     zw, zh = CELL_W * scale, CELL_H * scale
     strip = Image.new("RGBA", (zw * COLS, zh * 2), (34, 40, 52, 255))
     draw = ImageDraw.Draw(strip)
-    # Top half: subtle checkerboard; bottom half: dark navy
     sq = 16
     for y in range(0, zh, sq):
         for x in range(0, zw * COLS, sq):
@@ -506,10 +618,8 @@ def build_diagnostics(atlas_img, diag_dir, char_id):
         big = cell.resize((zw, zh), Image.Resampling.NEAREST)
         strip.alpha_composite(big, (c * zw, 0))
         strip.alpha_composite(big, (c * zw, zh))
-        # Draw baseline line at FOOT_Y * scale
         draw.line([(c * zw, FOOT_Y * scale), ((c + 1) * zw - 1, FOOT_Y * scale)], fill=(255, 80, 80, 140), width=1)
         draw.line([(c * zw, zh + FOOT_Y * scale), ((c + 1) * zw - 1, zh + FOOT_Y * scale)], fill=(255, 80, 80, 140), width=1)
-        # GIF frame on clean warm paper
         gf = Image.new("RGBA", (zw, zh), (250, 247, 240, 255))
         gf.alpha_composite(big, (0, 0))
         gif_frames.append(gf.convert("P", palette=Image.Palette.ADAPTIVE))
@@ -523,13 +633,31 @@ def build_diagnostics(atlas_img, diag_dir, char_id):
         loop=0,
     )
 
-    # 2. Full 4x18 dark-background alpha check (compact 640x2880 over dark slate)
+    # 2. Attack_up zoom strip (idle_up col 0 + attack_up cols 0..3)
+    au_strip = Image.new("RGBA", (zw * 5, zh * 2), (34, 40, 52, 255))
+    au_draw = ImageDraw.Draw(au_strip)
+    for y in range(0, zh, sq):
+        for x in range(0, zw * 5, sq):
+            col = (228, 228, 232, 255) if ((x // sq + y // sq) % 2 == 0) else (206, 206, 212, 255)
+            au_draw.rectangle([x, y, x + sq - 1, y + sq - 1], fill=col)
+    au_cells = [atlas_img.crop((0, 1 * CELL_H, CELL_W, 2 * CELL_H))] + [
+        atlas_img.crop((c * CELL_W, 8 * CELL_H, (c + 1) * CELL_W, 9 * CELL_H)) for c in range(COLS)
+    ]
+    for idx, cell in enumerate(au_cells):
+        big = cell.resize((zw, zh), Image.Resampling.NEAREST)
+        au_strip.alpha_composite(big, (idx * zw, 0))
+        au_strip.alpha_composite(big, (idx * zw, zh))
+        au_draw.line([(idx * zw, FOOT_Y * scale), ((idx + 1) * zw - 1, FOOT_Y * scale)], fill=(255, 80, 80, 140), width=1)
+        au_draw.line([(idx * zw, zh + FOOT_Y * scale), ((idx + 1) * zw - 1, zh + FOOT_Y * scale)], fill=(255, 80, 80, 140), width=1)
+    au_strip.convert("RGB").save(os.path.join(diag_dir, f"{char_id}_attack_up_zoom.png"))
+
+    # 3. Full 4x18 dark-background alpha check (compact 640x2880 over dark slate)
     dark = Image.new("RGBA", atlas_img.size, (26, 32, 44, 255))
     dark.alpha_composite(atlas_img)
     dark.convert("RGB").save(os.path.join(diag_dir, f"{char_id}_alpha_check_dark.png"))
 
 
-def assemble_character(sheet_paths, out_atlas_path, out_labeled_path, title_text, diag_dir=None, char_id="char", target_stand_h=TARGET_STAND_H):
+def assemble_character(sheet_paths, out_atlas_path, out_labeled_path, title_text, diag_dir=None, char_id="char", target_stand_h=TARGET_STAND_H, has_white_shirt=False):
     """
     sheet_paths: list of 6 paths [idle, walk, attack, hit, stun, death]
     """
@@ -546,7 +674,7 @@ def assemble_character(sheet_paths, out_atlas_path, out_labeled_path, title_text
         for r_rgb in rows_rgb:
             row_rgba = []
             for c_idx, cell_rgb in enumerate(r_rgb):
-                sp = remove_white_bg_clean(cell_rgb, clear_enclosed_pockets=True)
+                sp = remove_white_bg_clean(cell_rgb, clear_enclosed_pockets=True, has_white_shirt=has_white_shirt)
                 row_rgba.append(sp)
                 bb = main_body_bbox(sp)
                 if bb:
@@ -615,6 +743,8 @@ def assemble_character(sheet_paths, out_atlas_path, out_labeled_path, title_text
     if diag_dir:
         build_diagnostics(atlas, diag_dir, char_id)
         print(f"  Saved diagnostics -> {diag_dir}")
+
+    return verify_atlas(out_atlas_path, char_id=char_id)
 
 
 def main():
