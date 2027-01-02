@@ -252,8 +252,8 @@ def remove_white_bg_clean(cell_rgb, clear_enclosed_pockets=True):
                 cys = [p[0] for p in comp]
                 cy_mean = sum(cys) / area
                 rel_y = (cy_mean - fg_y0) / float(fg_h)
-                vals = [min_c[p[0], p[1]] for p in comp]
-                mean_min = sum(vals) / area
+                vals = [int(min_c[p[0], p[1]]) for p in comp]
+                mean_min = sum(vals) / float(area)
                 # Below chest/shirt area (rel_y > 0.48) or large ultra-pure flat white void (mean >= 253 and area >= 90)
                 if (rel_y > 0.48 and mean_min >= 250.0) or (rel_y > 0.30 and mean_min >= 253.5 and area >= 90):
                     # Also absorb 1-px near-white ring touching this pocket
